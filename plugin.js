@@ -14,6 +14,7 @@ export const DEFAULT_PREFS = Object.freeze({
   enabled: true,
   disableRowHover: true,
   hideTopBar: true,
+  cleanThinking: true,
   codexSurfaces: true,
   coloredMarkdown: true,
   inlineCodeTint: "coral", // "coral" | "blue" | "neutral"
@@ -65,6 +66,7 @@ export function normalizePrefs(raw) {
     enabled: bool("enabled"),
     disableRowHover: bool("disableRowHover"),
     hideTopBar: bool("hideTopBar"),
+    cleanThinking: bool("cleanThinking"),
     codexSurfaces: bool("codexSurfaces"),
     coloredMarkdown: bool("coloredMarkdown"),
     inlineCodeTint: tint,
@@ -293,6 +295,22 @@ ${S} .shell-header #huddle-capsule {
   position: fixed;
   top: 8px;
   right: 12px;
+}`);
+  }
+
+  // 1c. Borderless agent thinking / activity preview (plain text + dots, no box or pill).
+  if (prefs.cleanThinking) {
+    parts.push(`
+${S} [data-agent-response-preview] > div > div > div:last-child,
+${S} [data-agent-response-preview] > div > div > div:last-child:hover {
+  box-shadow: none !important;
+  border: 0 !important;
+  background: transparent !important;
+  border-radius: 0 !important;
+}
+${S} [data-agent-response-preview] > div > div > div:last-child > button,
+${S} [data-agent-response-preview] > div > div > div:last-child > div > button {
+  padding-inline: 0 !important;
 }`);
   }
 
@@ -728,7 +746,8 @@ export function applyThemeToDocument(doc, prefs) {
 
 const TOGGLES = [
   { key: "disableRowHover", label: "Disable message row hover color", description: "Keep message rows steady when the pointer moves over them." },
-  { key: "hideTopBar", label: "Hide top bar & dock usage rings in left rail", description: "Give the main conversation full vertical height and stack plan usage rings in the left rail (⌘K still opens Search)." },
+  { key: "hideTopBar", label: "Hide top bar & dock usage rings in left rail", description: "Give the main conversation full vertical height and stack plan usage rings at bottom-left (⌘K opens Search)." },
+  { key: "cleanThinking", label: "Borderless agent thinking state", description: "Remove the border and pill fill on agent thinking and activity previews." },
   { key: "codexSurfaces", label: "Codex surfaces & crisp corners", description: "Neutral monochrome/slate surfaces, 1px hairline borders, and tighter radii." },
   { key: "coloredMarkdown", label: "Codex colored markdown", description: "Blue links, stronger headings, accented blockquotes, tinted inline code, and striped tables." },
   { key: "slackRhythm", label: "Slack message rhythm", description: "Tighter paragraph and list spacing with bolder author names." },

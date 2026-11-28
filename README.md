@@ -7,7 +7,8 @@ A lightweight, self-contained Buzz theme plugin that blends **Slack's dense, sca
 All controls live under **Settings → Plugins → Slack × Codex** and apply immediately without reloading:
 
 - **Disable message row hover color** (on by default) — stops message rows and bubbles from changing background color on mouse hover while keeping open-thread highlights and hover actions working (in compact mode this also hides the row highlight when the action bar is opened from the keyboard).
-- **Hide top bar & dock usage rings in left rail** (on by default) — collapses the top bar so the main conversation panel uses full vertical height, keeps macOS traffic-light clearance and a top-left window drag strip, keeps `⌘K` Search and `⌘F` Find working, and moves the coding-plan usage rings pill vertically into the left rail with its hover card opening to the right.
+- **Hide top bar & dock usage rings in left rail** (on by default) — collapses the top bar so the main conversation panel sits flush edge-to-edge vertically, keeps macOS traffic-light clearance and a top-left window drag strip, keeps `⌘K` Search and `⌘F` Find working, and docks the coding-plan usage rings vertically at the bottom of the left rail with its hover card opening upward and to the right.
+- **Borderless agent thinking state** (on by default) — removes the box border and pill fill on agent thinking/activity previews so they render as clean text and dots.
 - **Codex surfaces & crisp corners** (on by default) — clean neutral monochrome/slate panels, crisp `1px` borders, and tighter corners (`8px–12px`).
 - **Codex colored markdown** (on by default) — blue links, stronger `H1–H3` hierarchy, colored blockquote accent bar, tinted inline `` `code` `` chips (`Codex coral`, `Codex blue`, or `Neutral`), and crisp tables.
 - **Slack message rhythm** (on by default) — tighter paragraph and list spacing, `600`-weight author names, and comfortable monospace sizing.

@@ -90,6 +90,10 @@ test("buildThemeCss respects master switch, scoped modes, own-bubbles, and toggl
   const topBarShown = buildThemeCss({ ...DEFAULT_PREFS, hideTopBar: false });
   assert.doesNotMatch(topBarShown, /\.shell-header\s*\{/);
 
+  assert.match(full, /\[data-agent-response-preview\] > div > div > div:last-child/);
+  const borderedThinking = buildThemeCss({ ...DEFAULT_PREFS, cleanThinking: false });
+  assert.doesNotMatch(borderedThinking, /\[data-agent-response-preview\]/);
+
   const blueInline = buildThemeCss({ ...DEFAULT_PREFS, inlineCodeTint: "blue" });
   assert.match(blueInline, /--sc-inline-code-text: #0550ae/);
   assert.match(blueInline, /--sc-inline-code-text: #79c0ff/);

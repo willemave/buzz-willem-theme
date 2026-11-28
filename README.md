@@ -1,0 +1,24 @@
+# Slack × Codex Theme for Buzz
+
+A lightweight, self-contained Buzz theme plugin that blends **Slack's dense, scannable message rhythm** with **Codex's neutral surfaces, crisp borders, and colored markdown & syntax-highlighted code blocks** — in both Light and Dark modes.
+
+## What it controls
+
+All controls live under **Settings → Plugins → Slack × Codex** and apply immediately without reloading:
+
+- **Disable message row hover color** (on by default) — stops message rows and bubbles from changing background color on mouse hover while keeping open-thread highlights and hover actions working (in compact mode this also hides the row highlight when the action bar is opened from the keyboard).
+- **Codex surfaces & crisp corners** (on by default) — clean neutral monochrome/slate panels, crisp `1px` borders, and tighter corners (`8px–12px`).
+- **Codex colored markdown** (on by default) — blue links, stronger `H1–H3` hierarchy, colored blockquote accent bar, tinted inline `` `code` `` chips (`Codex coral`, `Codex blue`, or `Neutral`), and crisp tables.
+- **Slack message rhythm** (on by default) — tighter paragraph and list spacing, `600`-weight author names, and comfortable monospace sizing.
+- **Syntax-highlighted code blocks** (on by default) — Codex-colored syntax highlighting and compact language header bars for fenced code blocks via Buzz's `conversation.registerCodeBlock` API, using an explicit language allowlist so `mermaid`, `buzz-chart`, and other diagram renderers remain untouched.
+
+## Permissions & notes
+
+- **Permissions:** None (`manifest.host` is empty). The plugin runs purely in the UI and removes its stylesheet, root attribute, and code-block renderer cleanly when disabled.
+- **Compatibility note:** Buzz has no official theming API yet, so this plugin styles Buzz's CSS custom properties and message `data-*` attributes (`data-highlight-surface`, `data-message-action-anchor`, `data-message-density`). Future Buzz UI changes may require updating selectors.
+
+## Install in Buzz
+
+1. Open **Settings → Plugins → Manage plugins → Add → Git repository**.
+2. Enter this repository URL and branch `main`, then select **Install plugin**.
+3. Open **Settings → Plugins → Slack × Codex** to adjust any toggle live.

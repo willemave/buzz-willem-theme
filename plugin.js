@@ -1,0 +1,907 @@
+// Slack × Codex Theme for Buzz: disables message row hover tint, applies
+// Slack's message rhythm with Codex's neutral surfaces, colored markdown, and
+// syntax-highlighted code blocks in both Light and Dark modes.
+//
+// Self-contained ES module: no imports, no top-level work.
+
+export const inject = ["react", "settingsCards", "conversation"];
+
+export const STORAGE_KEY = "buzz-slack-codex-theme.v1";
+const STYLE_ID = "buzz-slack-codex-theme-style";
+const ROOT_ATTR = "data-sc-theme";
+
+export const DEFAULT_PREFS = Object.freeze({
+  enabled: true,
+  disableRowHover: true,
+  codexSurfaces: true,
+  coloredMarkdown: true,
+  inlineCodeTint: "coral", // "coral" | "blue" | "neutral"
+  slackRhythm: true,
+  syntaxHighlight: true,
+});
+
+const INLINE_TINTS = Object.freeze({
+  coral: {
+    light: { text: "#c7254e", bg: "#fdf2f5", border: "#f3cdd8" },
+    dark: { text: "#ff7b72", bg: "rgba(255, 123, 114, 0.11)", border: "rgba(255, 123, 114, 0.24)" },
+  },
+  blue: {
+    light: { text: "#0550ae", bg: "#eff6ff", border: "#c7ddfd" },
+    dark: { text: "#79c0ff", bg: "rgba(121, 192, 255, 0.11)", border: "rgba(121, 192, 255, 0.24)" },
+  },
+  neutral: {
+    light: { text: "#1f2328", bg: "#f3f4f6", border: "#dfe3ea" },
+    dark: { text: "#d8dee9", bg: "#1f232c", border: "#303644" },
+  },
+});
+
+// Explicit allowlist of code, config, markup, and diff languages so bundled or
+// third-party renderers (mermaid, buzz-chart, graphviz, etc.) are never shadowed.
+const SUPPORTED_LANGUAGES = new Set([
+  "js", "jsx", "mjs", "cjs", "javascript", "ts", "tsx", "mts", "cts", "typescript",
+  "py", "python", "rs", "rust", "go", "golang", "swift", "java", "kt", "kotlin",
+  "c", "h", "cpp", "cc", "cxx", "hpp", "cs", "csharp", "rb", "ruby", "php", "lua",
+  "zig", "elixir", "ex", "exs", "nix", "scala", "dart", "perl", "pl", "r",
+  "sh", "bash", "zsh", "shell", "fish", "console", "dockerfile", "docker", "makefile", "make",
+  "json", "jsonc", "jsonl", "yaml", "yml", "toml", "ini", "conf", "env",
+  "css", "scss", "less", "html", "xml", "svg", "graphql", "gql", "proto", "protobuf",
+  "sql", "postgres", "postgresql", "sqlite", "mysql",
+  "diff", "patch", "md", "markdown", "txt", "text", "plaintext",
+]);
+
+export function matchesCodeLanguage(language) {
+  if (typeof language !== "string") return false;
+  return SUPPORTED_LANGUAGES.has(language.trim().toLowerCase());
+}
+
+export function normalizePrefs(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const bool = (key) => (typeof src[key] === "boolean" ? src[key] : DEFAULT_PREFS[key]);
+  const tint = typeof src.inlineCodeTint === "string" && Object.hasOwn(INLINE_TINTS, src.inlineCodeTint)
+    ? src.inlineCodeTint
+    : DEFAULT_PREFS.inlineCodeTint;
+  return Object.freeze({
+    enabled: bool("enabled"),
+    disableRowHover: bool("disableRowHover"),
+    codexSurfaces: bool("codexSurfaces"),
+    coloredMarkdown: bool("coloredMarkdown"),
+    inlineCodeTint: tint,
+    slackRhythm: bool("slackRhythm"),
+    syntaxHighlight: bool("syntaxHighlight"),
+  });
+}
+
+function defaultStorage() {
+  if (typeof globalThis.window === "undefined") return undefined;
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+export class ThemeStore {
+  constructor(storage) {
+    this.storage = storage === undefined ? defaultStorage() : storage;
+    this.listeners = new Set();
+    this.state = this.load();
+  }
+  load() {
+    try {
+      const saved = this.storage?.getItem?.(STORAGE_KEY);
+      return saved ? normalizePrefs(JSON.parse(saved)) : DEFAULT_PREFS;
+    } catch {
+      return DEFAULT_PREFS;
+    }
+  }
+  snapshot = () => this.state;
+  subscribe = (listener) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+  update(patch) {
+    const next = normalizePrefs({ ...this.state, ...patch });
+    if (Object.keys(DEFAULT_PREFS).every((k) => next[k] === this.state[k])) return;
+    this.state = next;
+    try {
+      this.storage?.setItem?.(STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+    for (const listener of this.listeners) listener();
+  }
+  reset() {
+    this.update(DEFAULT_PREFS);
+  }
+}
+
+const S = `:root[${ROOT_ATTR}="on"]`;
+const LIGHT = `${S}, ${S} [data-color-mode="light"]`;
+const DARK = `${S}[data-color-mode="dark"], ${S} [data-color-mode="dark"], ${S} .dark`;
+const MSG = `${S} [data-message-action-anchor]`;
+const MSG_PLAIN = `${MSG}:not([data-own])`;
+
+export function buildThemeCss(prefs) {
+  if (!prefs.enabled) return "";
+  const tint = INLINE_TINTS[prefs.inlineCodeTint] ?? INLINE_TINTS.coral;
+  const parts = [];
+
+  if (prefs.coloredMarkdown || prefs.syntaxHighlight) {
+    parts.push(`
+${LIGHT} {
+  --sc-link: #0969da;
+  --sc-link-hover: #0550ae;
+  --sc-heading: #0d1117;
+  --sc-heading-rule: #e5e7eb;
+  --sc-strong: #0d1117;
+  --sc-em: #374151;
+  --sc-marker: #6e7781;
+  --sc-quote-bar: #0969da;
+  --sc-quote-bg: rgba(9, 105, 218, 0.045);
+  --sc-quote-text: #374151;
+  --sc-inline-code-text: ${tint.light.text};
+  --sc-inline-code-bg: ${tint.light.bg};
+  --sc-inline-code-border: ${tint.light.border};
+  --sc-code-bg: #f6f8fa;
+  --sc-code-header: #eef1f5;
+  --sc-code-border: #dde2ea;
+  --sc-code-lang: #57606a;
+  --sc-code-text: #1f2328;
+  --sc-table-head: #f3f5f8;
+  --sc-table-stripe: rgba(15, 23, 42, 0.02);
+  --sc-tok-keyword: #cf222e;
+  --sc-tok-string: #0a3069;
+  --sc-tok-comment: #6e7781;
+  --sc-tok-number: #0550ae;
+  --sc-tok-function: #8250df;
+  --sc-tok-type: #953800;
+  --sc-tok-property: #116329;
+  --sc-tok-operator: #57606a;
+  --sc-tok-diff-add: #116329;
+  --sc-tok-diff-add-bg: rgba(26, 127, 55, 0.12);
+  --sc-tok-diff-del: #cf222e;
+  --sc-tok-diff-del-bg: rgba(207, 34, 46, 0.10);
+  --sc-tok-diff-hunk: #0550ae;
+  --sc-tok-diff-hunk-bg: rgba(9, 105, 218, 0.08);
+}
+${DARK} {
+  --sc-link: #58a6ff;
+  --sc-link-hover: #79c0ff;
+  --sc-heading: #f4f6fa;
+  --sc-heading-rule: #262933;
+  --sc-strong: #ffffff;
+  --sc-em: #c9d1dc;
+  --sc-marker: #6e7681;
+  --sc-quote-bar: #58a6ff;
+  --sc-quote-bg: rgba(88, 166, 255, 0.06);
+  --sc-quote-text: #b6beca;
+  --sc-inline-code-text: ${tint.dark.text};
+  --sc-inline-code-bg: ${tint.dark.bg};
+  --sc-inline-code-border: ${tint.dark.border};
+  --sc-code-bg: #0d1117;
+  --sc-code-header: #161b22;
+  --sc-code-border: #2b313a;
+  --sc-code-lang: #8b949e;
+  --sc-code-text: #e6edf3;
+  --sc-table-head: #181c24;
+  --sc-table-stripe: rgba(255, 255, 255, 0.025);
+  --sc-tok-keyword: #ff7b72;
+  --sc-tok-string: #a5d6ff;
+  --sc-tok-comment: #8b949e;
+  --sc-tok-number: #79c0ff;
+  --sc-tok-function: #d2a8ff;
+  --sc-tok-type: #ffa657;
+  --sc-tok-property: #7ee787;
+  --sc-tok-operator: #c9d1d9;
+  --sc-tok-diff-add: #7ee787;
+  --sc-tok-diff-add-bg: rgba(46, 160, 67, 0.16);
+  --sc-tok-diff-del: #ffa198;
+  --sc-tok-diff-del-bg: rgba(248, 81, 73, 0.16);
+  --sc-tok-diff-hunk: #79c0ff;
+  --sc-tok-diff-hunk-bg: rgba(56, 139, 253, 0.14);
+}`);
+  }
+
+  // 1. Disable message row hover background change (compact + bubble modes).
+  if (prefs.disableRowHover) {
+    parts.push(`
+${S}[data-message-density="compact"] [data-highlight-surface]:not([data-thread-open]):hover::before,
+${S}[data-message-density="compact"] [data-highlight-surface][data-actions-revealed]:not([data-thread-open])::before {
+  content: none !important;
+}
+${S} [data-highlight-surface]:not([data-thread-open]) {
+  --surface-message-hover: var(--surface-message);
+  --surface-message-own-hover: var(--surface-message-own);
+}`);
+  }
+
+  // 2. Codex neutral surfaces, crisp hairline borders, and tighter radii.
+  // Buzz's --bg-panel, --bg-float, --border-primary, and --text-primary/secondary/tertiary
+  // already alias these canonical tokens in tokens.css.
+  if (prefs.codexSurfaces) {
+    parts.push(`
+${LIGHT} {
+  --bg-app: #f4f5f7;
+  --surface-base: #f4f5f7;
+  --surface-panel: #ffffff;
+  --surface-composer: #ffffff;
+  --surface-popover: #ffffff;
+  --surface-inset: #f6f8fa;
+  --border-standard: #e4e7ec;
+  --border-prominent: #cfd5df;
+  --text-standard: #111318;
+  --text-subtle: #4b5563;
+  --text-metadata: #6b7280;
+  --corner-panel: 0.75rem;
+  --corner-container: 0.75rem;
+  --corner-control: 0.5rem;
+  --corner-row: 0.5rem;
+  --radius-chip: 0.375rem;
+  --radius-card: 0.75rem;
+}
+${DARK} {
+  --bg-app: #0d0e11;
+  --surface-base: #0d0e11;
+  --surface-panel: #141519;
+  --surface-composer: #1a1c22;
+  --surface-popover: #1b1d24;
+  --surface-inset: #101216;
+  --border-standard: #262933;
+  --border-prominent: #363a47;
+  --text-standard: #eceef2;
+  --text-subtle: #a1a7b3;
+  --text-metadata: #7b8290;
+}`);
+  }
+
+  // 3. Codex colored markdown formatting inside messages (skipping [data-own] solid
+  // accent bubbles so Buzz's own contrast pairing stays legible).
+  if (prefs.coloredMarkdown) {
+    parts.push(`
+${LIGHT}, ${DARK} {
+  --text-link: var(--sc-link);
+  --text-message-link: var(--sc-link);
+}
+${MSG_PLAIN} a[href] {
+  color: var(--sc-link);
+  text-decoration: none;
+  text-underline-offset: 2px;
+}
+${MSG_PLAIN} a[href]:hover {
+  color: var(--sc-link-hover);
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+}
+${MSG_PLAIN} strong,
+${MSG_PLAIN} b {
+  color: var(--sc-strong);
+  font-weight: 600;
+}
+${MSG_PLAIN} em {
+  color: var(--sc-em);
+}
+${MSG_PLAIN} :where(h1, h2, h3, h4, h5, h6) {
+  color: var(--sc-heading);
+  font-weight: 600;
+  letter-spacing: -0.012em;
+}
+${MSG} h1 {
+  font-size: 1.18em;
+  line-height: 1.3;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--sc-heading-rule);
+}
+${MSG} h2 { font-size: 1.09em; line-height: 1.35; }
+${MSG} h3 { font-size: 1.02em; line-height: 1.4; }
+${MSG_PLAIN} :not(pre) > code:not([data-sc-code]) {
+  color: var(--sc-inline-code-text);
+  background: var(--sc-inline-code-bg);
+  border: 1px solid var(--sc-inline-code-border);
+  border-radius: 5px;
+  padding: 1px 5px;
+  font-size: 0.86em;
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+${MSG_PLAIN} blockquote {
+  background: var(--sc-quote-bg);
+  color: var(--sc-quote-text);
+  border-radius: 0 6px 6px 0;
+  padding: 6px 10px 6px 12px;
+}
+${MSG_PLAIN} blockquote::before {
+  background: var(--sc-quote-bar);
+  width: 3px;
+}
+${MSG_PLAIN} li::marker { color: var(--sc-marker); }
+${MSG} pre,
+${MSG} [data-copy-code]:has(> [data-sc-code-block]) {
+  background: var(--sc-code-bg);
+  border: 1px solid var(--sc-code-border);
+  border-radius: 8px;
+}
+${MSG} pre > code {
+  color: var(--sc-code-text);
+  font-size: 0.86em;
+  line-height: 1.55;
+  letter-spacing: 0;
+}
+${MSG_PLAIN} table {
+  border-color: var(--sc-code-border);
+  border-radius: 8px;
+}
+${MSG_PLAIN} th {
+  background: var(--sc-table-head);
+  color: var(--sc-heading);
+  font-weight: 600;
+}
+${MSG_PLAIN} tbody tr:nth-child(even) td { background: var(--sc-table-stripe); }
+${MSG_PLAIN} hr { border-top-color: var(--sc-heading-rule); }`);
+  }
+
+  // 4. Slack message rhythm: tighter prose/list cadence and bolder author names.
+  if (prefs.slackRhythm) {
+    parts.push(`
+${MSG} :where(p:not([data-single-emoji]), ul, ol, blockquote, pre, [data-copy-code], table, hr) {
+  margin-block: 8px;
+}
+${MSG} :where(h1, h2, h3, h4, h5, h6) { margin: 12px 0 4px; }
+${MSG} blockquote > :first-child { margin-top: 0; }
+${MSG} blockquote > :last-child { margin-bottom: 0; }
+${MSG} li > :where(p, ul, ol) { margin-block: 4px; }
+${MSG} li + li { margin-top: 3px; }
+${MSG} :where(ul, ol) { padding-left: 20px; }
+${S} [data-copy-author] strong,
+${S} [data-message-author] {
+  font-weight: 600;
+}`);
+  }
+
+  // 5. Codex code block presentation & syntax token classes.
+  if (prefs.syntaxHighlight) {
+    parts.push(`
+[data-sc-code] {
+  display: block;
+  min-width: max-content;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  font-family: var(--font-system-mono);
+  font-size: 0.86em;
+  line-height: 1.55;
+  letter-spacing: 0;
+  color: var(--sc-code-text, var(--text-standard));
+  white-space: pre;
+  tab-size: 2;
+}
+[data-sc-tok="keyword"] { color: var(--sc-tok-keyword); font-weight: 500; }
+[data-sc-tok="string"] { color: var(--sc-tok-string); }
+[data-sc-tok="comment"] { color: var(--sc-tok-comment); font-style: italic; }
+[data-sc-tok="number"] { color: var(--sc-tok-number); }
+[data-sc-tok="function"] { color: var(--sc-tok-function); }
+[data-sc-tok="type"] { color: var(--sc-tok-type); }
+[data-sc-tok="property"] { color: var(--sc-tok-property); }
+[data-sc-tok="operator"] { color: var(--sc-tok-operator); }
+[data-sc-diff] { display: block; min-height: 1lh; margin-inline: -12px; padding-inline: 12px; }
+[data-sc-diff="add"] { color: var(--sc-tok-diff-add); background: var(--sc-tok-diff-add-bg); }
+[data-sc-diff="del"] { color: var(--sc-tok-diff-del); background: var(--sc-tok-diff-del-bg); }
+[data-sc-diff="hunk"] { color: var(--sc-tok-diff-hunk); background: var(--sc-tok-diff-hunk-bg); font-weight: 500; }
+[data-sc-diff="meta"] { color: var(--sc-tok-comment); font-weight: 500; }`);
+  }
+
+  return parts.join("\n").trim();
+}
+
+// --- Lightweight Codex syntax tokenizer (zero deps, lossless) ---
+
+const HASH_COMMENT_LANGS = new Set([
+  "py", "python", "sh", "bash", "zsh", "shell", "fish", "console", "rb", "ruby",
+  "dockerfile", "docker", "makefile", "make", "r", "perl", "pl", "elixir", "ex",
+  "exs", "nix", "graphql", "gql", "ini", "conf", "env",
+]);
+const SHELL_LANGS = new Set(["sh", "bash", "zsh", "shell", "fish", "console"]);
+const SQL_LANGS = new Set(["sql", "postgres", "postgresql", "sqlite", "mysql"]);
+const JSON_LANGS = new Set(["json", "jsonc", "jsonl"]);
+const YAML_LANGS = new Set(["yaml", "yml", "toml"]);
+const DIFF_LANGS = new Set(["diff", "patch"]);
+const HTML_LANGS = new Set(["html", "xml", "svg"]);
+const CSS_LANGS = new Set(["css", "scss", "less"]);
+const RUST_LANGS = new Set(["rs", "rust"]);
+
+const KEYWORDS = new Set([
+  "abstract", "and", "as", "async", "await", "begin", "break", "case", "catch",
+  "class", "const", "continue", "crate", "debugger", "def", "default", "defer",
+  "del", "delete", "do", "dyn", "elif", "else", "end", "enum", "export",
+  "extends", "extern", "fallthrough", "finally", "fn", "for", "from", "func",
+  "function", "global", "go", "goto", "guard", "if", "impl", "import", "in",
+  "init", "instanceof", "interface", "is", "lambda", "let", "loop", "match",
+  "mod", "module", "move", "mut", "namespace", "new", "nonlocal", "not", "of",
+  "or", "override", "package", "pass", "private", "protected", "pub", "public",
+  "raise", "range", "readonly", "ref", "return", "select", "self", "Self",
+  "static", "struct", "super", "switch", "then", "this", "throw", "throws",
+  "trait", "try", "type", "typeof", "unsafe", "use", "using", "val", "var",
+  "void", "where", "while", "with", "yield", "fi", "esac", "done", "local",
+]);
+
+const CONSTANTS = new Set([
+  "true", "false", "null", "undefined", "None", "True", "False", "nil", "NaN", "Infinity",
+]);
+
+const SQL_KEYWORDS = new Set([
+  "select", "from", "where", "join", "left", "right", "inner", "outer", "full",
+  "on", "as", "and", "or", "not", "in", "is", "null", "order", "by", "group",
+  "having", "limit", "offset", "insert", "into", "values", "update", "set",
+  "delete", "create", "table", "index", "alter", "drop", "distinct", "union",
+  "all", "case", "when", "then", "else", "end", "with", "returning", "asc",
+  "desc", "primary", "key", "foreign", "references", "default", "exists",
+]);
+
+const SHELL_BUILTINS = new Set([
+  "echo", "cd", "export", "unset", "source", "exit", "return", "test", "read",
+  "printf", "shift", "set", "eval", "exec", "trap", "wait", "git", "npm", "pnpm",
+  "yarn", "node", "python", "python3", "cargo", "go", "curl", "docker", "grep",
+  "rg", "sed", "awk", "find", "ls", "cat", "rm", "cp", "mv", "mkdir", "chmod",
+]);
+
+function pushToken(tokens, type, text) {
+  if (!text) return;
+  const last = tokens[tokens.length - 1];
+  if (last && last.type === type) last.text += text;
+  else tokens.push({ type, text });
+}
+
+function scanTokens(code, pattern, emit) {
+  const tokens = [];
+  let cursor = 0;
+  for (const match of code.matchAll(pattern)) {
+    if (match.index > cursor) pushToken(tokens, "plain", code.slice(cursor, match.index));
+    emit(match, (type, text) => pushToken(tokens, type, text));
+    cursor = match.index + match[0].length;
+  }
+  if (cursor < code.length) pushToken(tokens, "plain", code.slice(cursor));
+  return tokens;
+}
+
+function classifyWord(word, isShell) {
+  if (KEYWORDS.has(word)) return "keyword";
+  if (CONSTANTS.has(word)) return "number";
+  if (isShell && SHELL_BUILTINS.has(word)) return "function";
+  if (/^[A-Z][A-Za-z0-9_]*$/.test(word) && /[a-z]/.test(word)) return "type";
+  return "plain";
+}
+
+function tokenizeDiff(code) {
+  return code.split("\n").map((line) => {
+    if (line.startsWith("+++") || line.startsWith("---") || line.startsWith("diff ") || line.startsWith("index "))
+      return { type: "diff-meta", text: line };
+    if (line.startsWith("@@")) return { type: "diff-hunk", text: line };
+    if (line.startsWith("+")) return { type: "diff-add", text: line };
+    if (line.startsWith("-")) return { type: "diff-del", text: line };
+    return { type: "diff-context", text: line };
+  });
+}
+
+const SCANNERS = {
+  json: {
+    pattern: /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|([{}[\],:])/g,
+    emit: (m, add) => {
+      if (m[1]) add("comment", m[1]);
+      else if (m[2]) {
+        add(m[3] ? "property" : "string", m[2]);
+        if (m[3]) add("operator", m[3]);
+      } else if (m[4] || m[5]) add("number", m[0]);
+      else add("operator", m[0]);
+    },
+  },
+  yaml: {
+    pattern: /(#[^\n]*)|^([ \t]*[A-Za-z0-9_.-]+)(\s*[:=])|("(?:\\.|[^"\\])*"|'(?:''|[^'])*')|\b(true|false|null|yes|no)\b|\b(\d+(?:\.\d+)?)\b/gm,
+    emit: (m, add) => {
+      if (m[1]) add("comment", m[1]);
+      else if (m[2]) { add("property", m[2]); add("operator", m[3]); }
+      else if (m[4]) add("string", m[4]);
+      else add("number", m[0]);
+    },
+  },
+  css: {
+    pattern: /(\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(@[a-zA-Z-]+)|(--[a-zA-Z0-9-]+)|([ \t{;])([a-z-]+)(\s*:)(?=\s|[^a-zA-Z:-])|(#[0-9a-fA-F]{3,8}\b|-?\d+(?:\.\d+)?(?:px|rem|em|%|vh|vw|ms|s|deg|fr)?\b)|([{}();:])/gm,
+    emit: (m, add) => {
+      if (m[1]) add("comment", m[1]);
+      else if (m[2]) add("string", m[2]);
+      else if (m[3]) add("keyword", m[3]);
+      else if (m[4]) add("function", m[4]);
+      else if (m[6]) { add("plain", m[5]); add("property", m[6]); add("operator", m[7]); }
+      else if (m[8]) add("number", m[8]);
+      else add("operator", m[0]);
+    },
+  },
+  html: {
+    pattern: /(<!--[\s\S]*?-->)|(<\/?[A-Za-z][A-Za-z0-9:-]*)|(\s[A-Za-z_:][A-Za-z0-9_.:-]*)(=)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(\/?>)/g,
+    emit: (m, add) => {
+      if (m[1]) add("comment", m[1]);
+      else if (m[2] || m[6]) add("keyword", m[0]);
+      else if (m[3]) { add("property", m[3]); add("operator", m[4]); }
+      else add("string", m[5]);
+    },
+  },
+  sql: {
+    pattern: /(--[^\n]*|\/\*[\s\S]*?\*\/)|('(?:''|[^'])*'|"(?:\\.|[^"\\])*")|\b(\d+(?:\.\d+)?)\b|\b([A-Za-z_][A-Za-z0-9_]*)\b/g,
+    emit: (m, add) => {
+      if (m[1]) add("comment", m[1]);
+      else if (m[2]) add("string", m[2]);
+      else if (m[3]) add("number", m[3]);
+      else add(SQL_KEYWORDS.has(m[4].toLowerCase()) ? "keyword" : "plain", m[4]);
+    },
+  },
+};
+
+function tokenizeGeneral(code, { hashComments, isShell, isRust }) {
+  const parts = [
+    hashComments ? `(?<comment>#[^\\n]*)` : `(?<comment>\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/)`,
+    // Rust uses `'a` / `'static` for lifetimes; only single-char `'x'` / `'\n'` is a char literal.
+    isRust
+      ? `(?<string>"(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])')`
+      : hashComments
+        ? `(?<string>"""[\\s\\S]*?"""|'''[\\s\\S]*?'''|"(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*'|\`(?:\\\\.|[^\`\\\\])*\`)`
+        : `(?<string>"(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*'|\`(?:\\\\.|[^\`\\\\])*\`)`,
+  ];
+  if (isShell) {
+    parts.push(
+      `(?<var>\\$\\{[^}]+\\}|\\$[A-Za-z_][A-Za-z0-9_]*)`,
+      `(?<flagPre>^|[ \\t])(?<flag>--?[A-Za-z][A-Za-z0-9-]*)`,
+    );
+  }
+  if (isRust) parts.push(`(?<lifetime>'[A-Za-z_][A-Za-z0-9_]*)`);
+  parts.push(
+    `(?<decorator>@[A-Za-z_][A-Za-z0-9_.]*)`,
+    `\\b(?<number>0x[0-9a-fA-F]+|\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)\\b`,
+    `\\b(?<call>[A-Za-z_][A-Za-z0-9_]*)\\b(?=\\s*\\()`,
+    `\\b(?<word>[A-Za-z_][A-Za-z0-9_]*)\\b`,
+  );
+  const pattern = new RegExp(parts.join("|"), "gm");
+  return scanTokens(code, pattern, (m, add) => {
+    const g = m.groups;
+    if (g.comment) add("comment", g.comment);
+    else if (g.string) add("string", g.string);
+    else if (g.var) add("property", g.var);
+    else if (g.flag) { add("plain", g.flagPre); add("number", g.flag); }
+    else if (g.lifetime) add("type", g.lifetime);
+    else if (g.decorator) add("type", g.decorator);
+    else if (g.number) add("number", g.number);
+    else if (g.call) add(KEYWORDS.has(g.call) ? "keyword" : "function", g.call);
+    else if (g.word) add(classifyWord(g.word, isShell), g.word);
+  });
+}
+
+export function tokenizeCode(code, language = "") {
+  if (!code) return [];
+  const lang = String(language || "").trim().toLowerCase();
+  if (DIFF_LANGS.has(lang)) return tokenizeDiff(code);
+  if (JSON_LANGS.has(lang)) return scanTokens(code, SCANNERS.json.pattern, SCANNERS.json.emit);
+  if (YAML_LANGS.has(lang)) return scanTokens(code, SCANNERS.yaml.pattern, SCANNERS.yaml.emit);
+  if (CSS_LANGS.has(lang)) return scanTokens(code, SCANNERS.css.pattern, SCANNERS.css.emit);
+  if (HTML_LANGS.has(lang)) return scanTokens(code, SCANNERS.html.pattern, SCANNERS.html.emit);
+  if (SQL_LANGS.has(lang)) return scanTokens(code, SCANNERS.sql.pattern, SCANNERS.sql.emit);
+  return tokenizeGeneral(code, {
+    hashComments: HASH_COMMENT_LANGS.has(lang),
+    isShell: SHELL_LANGS.has(lang),
+    isRust: RUST_LANGS.has(lang),
+  });
+}
+
+export function removeThemeFromDocument(doc) {
+  if (!doc?.documentElement) return;
+  doc.documentElement.removeAttribute(ROOT_ATTR);
+  doc.getElementById?.(STYLE_ID)?.remove();
+}
+
+export function applyThemeToDocument(doc, prefs) {
+  if (!doc?.head || !doc?.documentElement) return;
+  const css = buildThemeCss(prefs);
+  if (!css) {
+    removeThemeFromDocument(doc);
+    return;
+  }
+  let style = doc.getElementById(STYLE_ID);
+  if (!style) {
+    style = doc.createElement("style");
+    style.id = STYLE_ID;
+    doc.head.appendChild(style);
+  }
+  if (style.textContent !== css) style.textContent = css;
+  doc.documentElement.setAttribute(ROOT_ATTR, "on");
+}
+
+const TOGGLES = [
+  { key: "disableRowHover", label: "Disable message row hover color", description: "Keep message rows steady when the pointer moves over them." },
+  { key: "codexSurfaces", label: "Codex surfaces & crisp corners", description: "Neutral monochrome/slate surfaces, 1px hairline borders, and tighter radii." },
+  { key: "coloredMarkdown", label: "Codex colored markdown", description: "Blue links, stronger headings, accented blockquotes, tinted inline code, and striped tables." },
+  { key: "slackRhythm", label: "Slack message rhythm", description: "Tighter paragraph and list spacing with bolder author names." },
+  { key: "syntaxHighlight", label: "Syntax-highlighted code blocks", description: "Codex syntax colors and language headers for fenced code blocks." },
+];
+
+const TINT_CHOICES = [
+  ["coral", "Codex coral"],
+  ["blue", "Codex blue"],
+  ["neutral", "Neutral"],
+];
+
+const PREVIEW_CODE = `// Tokenized Codex-style code block
+export async function applyTheme(mode: "light" | "dark") {
+  const palette = mode === "dark" ? "#0d1117" : "#f6f8fa";
+  return { ready: true, palette, version: 1 };
+}`;
+
+const CARD_STYLE = {
+  padding: "var(--space-4)",
+  borderRadius: "var(--radius-container)",
+  border: "1px solid var(--border-standard)",
+  background: "var(--surface-panel)",
+  display: "grid",
+};
+
+export function components(React, store, ui) {
+  const h = React.createElement;
+
+  function TokenList({ code, language }) {
+    const tokens = React.useMemo(() => tokenizeCode(code, language), [code, language]);
+    return tokens.map((token, index) => {
+      if (token.type === "plain") return token.text;
+      if (token.type.startsWith("diff-")) {
+        return h("span", { key: index, "data-sc-diff": token.type.slice(5) }, token.text);
+      }
+      return h("span", { key: index, "data-sc-tok": token.type }, token.text);
+    });
+  }
+
+  function CodexCodeBlock({ code, language }) {
+    const label = String(language || "code").trim().toLowerCase();
+    return h(
+      "div",
+      { "data-sc-code-block": "", style: { background: "var(--sc-code-bg)", color: "var(--sc-code-text)" } },
+      h(
+        "div",
+        {
+          style: {
+            display: "flex",
+            alignItems: "center",
+            minHeight: "calc(var(--size-control-sm, 32px) + 2 * var(--space-1, 4px))",
+            padding: "0 calc(var(--size-control-sm, 32px) + var(--space-3, 12px)) 0 12px",
+            background: "var(--sc-code-header)",
+            borderBottom: "1px solid var(--sc-code-border)",
+            fontFamily: "var(--font-system-mono)",
+            fontSize: 11,
+            color: "var(--sc-code-lang)",
+            userSelect: "none",
+          },
+        },
+        label,
+      ),
+      h(
+        "div",
+        {
+          tabIndex: 0,
+          role: "region",
+          "aria-label": `${label} code`,
+          style: {
+            padding: "10px 12px",
+            maxHeight: "calc(var(--space-3, 12px) + 18lh)",
+            overflow: "auto",
+            scrollbarWidth: "thin",
+          },
+        },
+        h("code", { "data-sc-code": "" }, h(TokenList, { code, language: label })),
+      ),
+    );
+  }
+
+  function ToggleRow({ label, description, checked, disabled, onChange }) {
+    const Switch = ui?.Switch;
+    return h(
+      "div",
+      {
+        style: {
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "var(--space-4)",
+          paddingBlock: "var(--space-2)",
+          opacity: disabled ? 0.5 : 1,
+        },
+      },
+      h(
+        "div",
+        { style: { display: "grid", gap: 2, minWidth: 0 } },
+        h("span", { style: { fontSize: 14, fontWeight: 500, color: "var(--text-standard)" } }, label),
+        description && h("span", { style: { fontSize: 12, color: "var(--text-metadata)" } }, description),
+      ),
+      Switch
+        ? h(Switch, { checked, disabled, onCheckedChange: onChange, "aria-label": label })
+        : h("input", {
+            type: "checkbox",
+            checked,
+            disabled,
+            "aria-label": label,
+            onChange: (event) => onChange(event.target.checked),
+          }),
+    );
+  }
+
+  function SettingsCard() {
+    const prefs = React.useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
+    const Button = ui?.Button;
+    const disabled = !prefs.enabled;
+
+    return h(
+      "div",
+      { style: { display: "grid", gap: "var(--space-4)" } },
+      h("h1", { style: { margin: 0, fontSize: "var(--text-heading, 20px)", fontWeight: 600, color: "var(--text-standard)" } }, "Slack × Codex"),
+      h(
+        "section",
+        { style: { ...CARD_STYLE, gap: "var(--space-1)" } },
+        h(ToggleRow, {
+          label: "Enable Slack × Codex theme",
+          description: "Master switch. Turning off restores Buzz defaults immediately.",
+          checked: prefs.enabled,
+          onChange: (enabled) => store.update({ enabled }),
+        }),
+        h("div", { style: { height: 1, background: "var(--border-standard)", marginBlock: "var(--space-1)" } }),
+        TOGGLES.map((item) => h(ToggleRow, {
+          key: item.key,
+          label: item.label,
+          description: item.description,
+          checked: prefs[item.key],
+          disabled,
+          onChange: (value) => store.update({ [item.key]: value }),
+        })),
+        h(
+          "div",
+          {
+            style: {
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: "var(--space-2)",
+              paddingTop: "var(--space-2)",
+              marginTop: "var(--space-1)",
+              borderTop: "1px solid var(--border-standard)",
+              opacity: disabled || !prefs.coloredMarkdown ? 0.5 : 1,
+            },
+          },
+          h("span", { style: { fontSize: 13, fontWeight: 500, color: "var(--text-standard)" } }, "Inline code color"),
+          h(
+            "div",
+            { role: "group", "aria-label": "Inline code color", style: { display: "flex", gap: 6 } },
+            TINT_CHOICES.map(([value, label]) => {
+              const selected = prefs.inlineCodeTint === value;
+              return h(
+                "button",
+                {
+                  key: value,
+                  type: "button",
+                  disabled: disabled || !prefs.coloredMarkdown,
+                  "aria-pressed": selected,
+                  onClick: () => store.update({ inlineCodeTint: value }),
+                  style: {
+                    font: "inherit",
+                    fontSize: 12,
+                    fontWeight: selected ? 600 : 400,
+                    padding: "4px 10px",
+                    borderRadius: 6,
+                    cursor: disabled || !prefs.coloredMarkdown ? "default" : "pointer",
+                    border: `1px solid ${selected ? "var(--border-prominent)" : "var(--border-standard)"}`,
+                    background: selected ? "var(--affordance-selected)" : "transparent",
+                    color: "var(--text-standard)",
+                  },
+                },
+                label,
+              );
+            }),
+          ),
+        ),
+      ),
+      h(
+        "section",
+        { style: { ...CARD_STYLE, gap: "var(--space-2)" } },
+        h("span", { style: { fontSize: 12, fontWeight: 500, color: "var(--text-metadata)" } }, "Live message preview"),
+        h(
+          "div",
+          { "data-message-action-anchor": "", style: { fontSize: 14, lineHeight: 1.5, color: "var(--text-standard)" } },
+          h(
+            "div",
+            null,
+            h("h3", null, "Release checklist"),
+            h(
+              "p",
+              null,
+              "Updated ",
+              h("code", null, "plugin.js"),
+              " with ",
+              h("strong", null, "Slack × Codex"),
+              " styling and ",
+              h("a", { href: "#preview", onClick: (e) => e.preventDefault() }, "docs link"),
+              ".",
+            ),
+            h("blockquote", null, h("p", null, "Row hover stays calm — no background flash as your pointer passes.")),
+            prefs.enabled && prefs.syntaxHighlight
+              ? h("div", { "data-copy-code": PREVIEW_CODE, style: { overflow: "hidden" } }, h(CodexCodeBlock, { code: PREVIEW_CODE, language: "ts" }))
+              : h("pre", { style: { margin: 0, padding: 12, overflow: "auto" } }, h("code", null, PREVIEW_CODE)),
+          ),
+        ),
+      ),
+      h(
+        "div",
+        { style: { display: "flex", justifyContent: "flex-end" } },
+        Button
+          ? h(Button, { variant: "subtle", size: "sm", onClick: () => store.reset() }, "Reset defaults")
+          : h(
+              "button",
+              {
+                type: "button",
+                onClick: () => store.reset(),
+                style: {
+                  font: "inherit",
+                  fontSize: 12,
+                  padding: "6px 12px",
+                  borderRadius: 6,
+                  border: "1px solid var(--border-standard)",
+                  background: "var(--affordance-subtle)",
+                  color: "var(--text-standard)",
+                  cursor: "pointer",
+                },
+              },
+              "Reset defaults",
+            ),
+      ),
+    );
+  }
+
+  return { CodexCodeBlock, SettingsCard };
+}
+
+export function apply(ctx) {
+  const store = new ThemeStore();
+  const ui = ctx.reflect?.get?.("ui");
+  const { CodexCodeBlock, SettingsCard } = components(ctx.react, store, ui);
+
+  ctx.effect(() => {
+    const doc = globalThis.document;
+    let codeFork;
+
+    const sync = () => {
+      const prefs = store.snapshot();
+      applyThemeToDocument(doc, prefs);
+      const wantCode = prefs.enabled && prefs.syntaxHighlight;
+      if (wantCode && !codeFork) {
+        const register = (target) => target.conversation.registerCodeBlock({
+          id: "codex-syntax",
+          title: "Codex syntax highlighting",
+          matches: matchesCodeLanguage,
+          component: CodexCodeBlock,
+        });
+        codeFork = typeof ctx.plugin === "function" ? ctx.plugin(register) : { dispose: () => {} };
+        if (typeof ctx.plugin !== "function") register(ctx);
+      } else if (!wantCode && codeFork) {
+        const previous = codeFork;
+        codeFork = undefined;
+        void previous.dispose?.();
+      }
+    };
+
+    sync();
+    const unsubscribe = store.subscribe(sync);
+    return () => {
+      unsubscribe();
+      const previous = codeFork;
+      codeFork = undefined;
+      void previous?.dispose?.();
+      removeThemeFromDocument(doc);
+    };
+  });
+
+  ctx.settingsCards.register({
+    id: "theme",
+    title: "Slack × Codex",
+    group: "Plugins",
+    component: SettingsCard,
+  });
+}

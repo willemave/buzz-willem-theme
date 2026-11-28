@@ -1,0 +1,10 @@
+{
+  "id": "buzz-slack-codex-theme",
+  "name": "Slack × Codex Theme",
+  "apiVersion": 1,
+  "description": "Slack message rhythm meets Codex surfaces and colored markdown: disables message row hover tint, sharpens surfaces, and adds syntax-highlighted code blocks.",
+  "discovery": {
+    "category": "productivity",
+    "tags": ["theme", "slack", "codex", "markdown", "syntax"]
+  }
+}

@@ -215,8 +215,8 @@ ${S} [data-highlight-surface]:not([data-thread-open]) {
 }`);
   }
 
-  // 1b. Hide top bar so the main workspace fills full vertical height, and dock
-  // the coding-plan usage rings vertically in the left rail (with macOS traffic-light clearance).
+  // 1b. Hide top bar so the main workspace fills full vertical height edge-to-edge,
+  // and dock the coding-plan usage rings vertically at the bottom of the left rail.
   if (prefs.hideTopBar) {
     parts.push(`
 ${S} .shell-header {
@@ -236,11 +236,8 @@ ${S} .shell-header {
 ${S} .shell-header.shell-header-mac {
   right: auto;
   width: 74px;
-  height: 34px !important;
+  height: 32px !important;
   pointer-events: auto;
-}
-${S} .shell-background:has(#shell-navigation[data-sidebar-open]) .shell-header.shell-header-mac {
-  width: 300px;
 }
 ${S} .shell-header .shell-history,
 ${S} .shell-header .shell-menu-search > .buzz-button {
@@ -251,20 +248,27 @@ ${S} .shell-header .shell-actions-fixed > * {
   pointer-events: auto;
 }
 ${S} .shell-body {
-  padding-top: var(--space-panel-gap);
+  padding: 0 !important;
+}
+${S} .shell-body > div > .panel[data-joined] {
+  border: 0 !important;
+  border-left: 1px solid var(--border-standard) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
 }
 ${S} .shell-background:has(.shell-header-mac) .shell-side-dock {
-  padding-top: 40px;
+  padding-top: 38px;
 }
 ${S} .shell-background:has(.shell-header-mac):has(#shell-navigation:not([data-sidebar-open])) .shell-side-dock {
   min-width: 74px;
 }
-${S} .shell-background:has(.shell-header-mac) #shell-navigation {
-  padding-top: 34px;
+${S} .shell-background:has([role="group"][aria-label="Coding plan usage"]) .shell-community-switcher {
+  margin-top: 94px;
 }
 ${S} .shell-header [role="group"][aria-label="Coding plan usage"] {
   position: fixed !important;
-  top: 10px;
+  top: auto !important;
+  bottom: var(--sc-dock-bottom, 108px) !important;
   left: calc((var(--size-control) + 2 * var(--space-1h) - 28px) / 2);
   width: 28px !important;
   height: auto !important;
@@ -273,29 +277,17 @@ ${S} .shell-header [role="group"][aria-label="Coding plan usage"] {
   gap: 2px !important;
   z-index: 45;
 }
-${S} .shell-header.shell-header-mac [role="group"][aria-label="Coding plan usage"] {
-  top: 42px;
-}
 ${S} .shell-background:has(.shell-header-mac):has(#shell-navigation:not([data-sidebar-open])) .shell-header [role="group"][aria-label="Coding plan usage"] {
   left: 23px;
 }
-${S} .shell-background:has([role="group"][aria-label="Coding plan usage"]) .shell-side-dock {
-  padding-top: 102px;
-}
-${S} .shell-background:has(.shell-header-mac):has([role="group"][aria-label="Coding plan usage"]) .shell-side-dock {
-  padding-top: 134px;
-}
 ${S} .shell-header [role="group"][aria-label="Coding plan usage"] [role="region"] {
-  top: 10px !important;
-  bottom: auto !important;
+  top: auto !important;
+  bottom: var(--sc-dock-bottom, 108px) !important;
   left: calc(var(--size-control) + 2 * var(--space-1h) + 2px) !important;
   right: auto !important;
 }
-${S} .shell-header.shell-header-mac [role="group"][aria-label="Coding plan usage"] [role="region"] {
-  top: 42px !important;
-}
 ${S} .shell-background:has(.shell-header-mac):has(#shell-navigation:not([data-sidebar-open])) .shell-header [role="group"][aria-label="Coding plan usage"] [role="region"] {
-  left: 80px !important;
+  left: 78px !important;
 }
 ${S} .shell-header #huddle-capsule {
   position: fixed;
@@ -681,7 +673,40 @@ export function tokenizeCode(code, language = "") {
 export function removeThemeFromDocument(doc) {
   if (!doc?.documentElement) return;
   doc.documentElement.removeAttribute(ROOT_ATTR);
+  doc.documentElement.style?.removeProperty?.("--sc-dock-bottom");
   doc.getElementById?.(STYLE_ID)?.remove();
+}
+
+function observeDockBottom(doc) {
+  if (!doc?.querySelector || !doc.documentElement?.style) return () => {};
+  let observed = null;
+  const measure = () => {
+    const switcher = doc.querySelector(".shell-community-switcher");
+    if (!switcher) return;
+    const rect = switcher.getBoundingClientRect();
+    const bottom = globalThis.innerHeight ? Math.ceil(globalThis.innerHeight - rect.top) + 6 : Math.ceil(rect.height) + 16;
+    if (bottom > 16) doc.documentElement.style.setProperty("--sc-dock-bottom", `${bottom}px`);
+    return switcher;
+  };
+  const ro = globalThis.ResizeObserver ? new globalThis.ResizeObserver(() => measure()) : null;
+  const attach = () => {
+    const switcher = measure();
+    if (switcher && switcher !== observed) {
+      if (observed) ro?.unobserve(observed);
+      observed = switcher;
+      ro?.observe(switcher);
+    }
+  };
+  const mo = globalThis.MutationObserver && doc.body ? new globalThis.MutationObserver(attach) : null;
+  attach();
+  mo?.observe(doc.body, { childList: true, subtree: true });
+  globalThis.addEventListener?.("resize", measure);
+  return () => {
+    ro?.disconnect();
+    mo?.disconnect();
+    globalThis.removeEventListener?.("resize", measure);
+    doc.documentElement.style.removeProperty("--sc-dock-bottom");
+  };
 }
 
 export function applyThemeToDocument(doc, prefs) {
@@ -958,10 +983,14 @@ export function apply(ctx) {
   ctx.effect(() => {
     const doc = globalThis.document;
     let codeFork;
+    let stopDock;
 
     const sync = () => {
       const prefs = store.snapshot();
       applyThemeToDocument(doc, prefs);
+      const wantDock = prefs.enabled && prefs.hideTopBar;
+      if (wantDock && !stopDock) stopDock = observeDockBottom(doc);
+      else if (!wantDock && stopDock) { stopDock(); stopDock = undefined; }
       const wantCode = prefs.enabled && prefs.syntaxHighlight;
       if (wantCode && !codeFork) {
         const register = (target) => target.conversation.registerCodeBlock({
@@ -983,6 +1012,8 @@ export function apply(ctx) {
     const unsubscribe = store.subscribe(sync);
     return () => {
       unsubscribe();
+      stopDock?.();
+      stopDock = undefined;
       const previous = codeFork;
       codeFork = undefined;
       void previous?.dispose?.();

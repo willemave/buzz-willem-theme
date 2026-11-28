@@ -84,6 +84,8 @@ test("buildThemeCss respects master switch, scoped modes, own-bubbles, and toggl
   assert.doesNotMatch(hoverOn, /:hover::before/);
 
   assert.match(full, /\.shell-header\s*\{[\s\S]*height:\s*0 !important/);
+  assert.match(full, /\.shell-body\s*\{\s*padding:\s*0 !important;/);
+  assert.match(full, /bottom:\s*var\(--sc-dock-bottom, 108px\) !important/);
   assert.match(full, /aria-label="Coding plan usage"/);
   const topBarShown = buildThemeCss({ ...DEFAULT_PREFS, hideTopBar: false });
   assert.doesNotMatch(topBarShown, /\.shell-header\s*\{/);

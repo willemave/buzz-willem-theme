@@ -83,6 +83,11 @@ test("buildThemeCss respects master switch, scoped modes, own-bubbles, and toggl
   const hoverOn = buildThemeCss({ ...DEFAULT_PREFS, disableRowHover: false });
   assert.doesNotMatch(hoverOn, /:hover::before/);
 
+  assert.match(full, /\.shell-header\s*\{[\s\S]*height:\s*0 !important/);
+  assert.match(full, /aria-label="Coding plan usage"/);
+  const topBarShown = buildThemeCss({ ...DEFAULT_PREFS, hideTopBar: false });
+  assert.doesNotMatch(topBarShown, /\.shell-header\s*\{/);
+
   const blueInline = buildThemeCss({ ...DEFAULT_PREFS, inlineCodeTint: "blue" });
   assert.match(blueInline, /--sc-inline-code-text: #0550ae/);
   assert.match(blueInline, /--sc-inline-code-text: #79c0ff/);

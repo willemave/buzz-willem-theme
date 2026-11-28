@@ -13,6 +13,7 @@ const ROOT_ATTR = "data-sc-theme";
 export const DEFAULT_PREFS = Object.freeze({
   enabled: true,
   disableRowHover: true,
+  hideTopBar: true,
   codexSurfaces: true,
   coloredMarkdown: true,
   inlineCodeTint: "coral", // "coral" | "blue" | "neutral"
@@ -63,6 +64,7 @@ export function normalizePrefs(raw) {
   return Object.freeze({
     enabled: bool("enabled"),
     disableRowHover: bool("disableRowHover"),
+    hideTopBar: bool("hideTopBar"),
     codexSurfaces: bool("codexSurfaces"),
     coloredMarkdown: bool("coloredMarkdown"),
     inlineCodeTint: tint,
@@ -210,6 +212,95 @@ ${S}[data-message-density="compact"] [data-highlight-surface][data-actions-revea
 ${S} [data-highlight-surface]:not([data-thread-open]) {
   --surface-message-hover: var(--surface-message);
   --surface-message-own-hover: var(--surface-message-own);
+}`);
+  }
+
+  // 1b. Hide top bar so the main workspace fills full vertical height, and dock
+  // the coding-plan usage rings vertically in the left rail (with macOS traffic-light clearance).
+  if (prefs.hideTopBar) {
+    parts.push(`
+${S} .shell-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  border: 0 !important;
+  overflow: visible !important;
+  pointer-events: none;
+  z-index: 40;
+}
+${S} .shell-header.shell-header-mac {
+  right: auto;
+  width: 74px;
+  height: 34px !important;
+  pointer-events: auto;
+}
+${S} .shell-background:has(#shell-navigation[data-sidebar-open]) .shell-header.shell-header-mac {
+  width: 300px;
+}
+${S} .shell-header .shell-history,
+${S} .shell-header .shell-menu-search > .buzz-button {
+  display: none !important;
+}
+${S} .shell-header .shell-menu-search > :not(.buzz-button),
+${S} .shell-header .shell-actions-fixed > * {
+  pointer-events: auto;
+}
+${S} .shell-body {
+  padding-top: var(--space-panel-gap);
+}
+${S} .shell-background:has(.shell-header-mac) .shell-side-dock {
+  padding-top: 40px;
+}
+${S} .shell-background:has(.shell-header-mac):has(#shell-navigation:not([data-sidebar-open])) .shell-side-dock {
+  min-width: 74px;
+}
+${S} .shell-background:has(.shell-header-mac) #shell-navigation {
+  padding-top: 34px;
+}
+${S} .shell-header [role="group"][aria-label="Coding plan usage"] {
+  position: fixed !important;
+  top: 10px;
+  left: calc((var(--size-control) + 2 * var(--space-1h) - 28px) / 2);
+  width: 28px !important;
+  height: auto !important;
+  flex-direction: column !important;
+  padding: 2px 0 !important;
+  gap: 2px !important;
+  z-index: 45;
+}
+${S} .shell-header.shell-header-mac [role="group"][aria-label="Coding plan usage"] {
+  top: 42px;
+}
+${S} .shell-background:has(.shell-header-mac):has(#shell-navigation:not([data-sidebar-open])) .shell-header [role="group"][aria-label="Coding plan usage"] {
+  left: 23px;
+}
+${S} .shell-background:has([role="group"][aria-label="Coding plan usage"]) .shell-side-dock {
+  padding-top: 102px;
+}
+${S} .shell-background:has(.shell-header-mac):has([role="group"][aria-label="Coding plan usage"]) .shell-side-dock {
+  padding-top: 134px;
+}
+${S} .shell-header [role="group"][aria-label="Coding plan usage"] [role="region"] {
+  top: 10px !important;
+  bottom: auto !important;
+  left: calc(var(--size-control) + 2 * var(--space-1h) + 2px) !important;
+  right: auto !important;
+}
+${S} .shell-header.shell-header-mac [role="group"][aria-label="Coding plan usage"] [role="region"] {
+  top: 42px !important;
+}
+${S} .shell-background:has(.shell-header-mac):has(#shell-navigation:not([data-sidebar-open])) .shell-header [role="group"][aria-label="Coding plan usage"] [role="region"] {
+  left: 80px !important;
+}
+${S} .shell-header #huddle-capsule {
+  position: fixed;
+  top: 8px;
+  right: 12px;
 }`);
   }
 
@@ -612,6 +703,7 @@ export function applyThemeToDocument(doc, prefs) {
 
 const TOGGLES = [
   { key: "disableRowHover", label: "Disable message row hover color", description: "Keep message rows steady when the pointer moves over them." },
+  { key: "hideTopBar", label: "Hide top bar & dock usage rings in left rail", description: "Give the main conversation full vertical height and stack plan usage rings in the left rail (⌘K still opens Search)." },
   { key: "codexSurfaces", label: "Codex surfaces & crisp corners", description: "Neutral monochrome/slate surfaces, 1px hairline borders, and tighter radii." },
   { key: "coloredMarkdown", label: "Codex colored markdown", description: "Blue links, stronger headings, accented blockquotes, tinted inline code, and striped tables." },
   { key: "slackRhythm", label: "Slack message rhythm", description: "Tighter paragraph and list spacing with bolder author names." },

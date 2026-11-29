@@ -114,12 +114,13 @@ test("buildThemeCss respects master switch, scoped modes, own-bubbles, and toggl
   assert.equal(normalizePrefs({ uiFont: "comic-sans" }).uiFont, "default");
 
   const claude = buildThemeCss({ ...DEFAULT_PREFS, palette: "claude" });
-  assert.match(claude, /--surface-panel: #faf9f5/);
-  assert.match(claude, /--surface-panel: #262624/);
-  assert.match(claude, /--sc-link: #b34e2c/);
-  assert.match(claude, /--sc-link: #e07a58/);
-  assert.match(claude, /--sc-tok-keyword: #b34e2c/);
-  assert.match(claude, /--sc-tok-keyword: #e07a58/);
+  assert.match(claude, /--bg-app: #262626/);
+  assert.match(claude, /--surface-panel: #191919/);
+  assert.match(claude, /--surface-composer: #303030/);
+  assert.match(claude, /--sc-link: #1d5bbf/);
+  assert.match(claude, /--sc-link: #66a4e6/);
+  assert.match(claude, /--sc-tok-keyword: #c04832/);
+  assert.match(claude, /--sc-tok-keyword: #e6836e/);
   assert.equal(normalizePrefs({ palette: "claude" }).palette, "claude");
   assert.equal(normalizePrefs({ palette: "unknown" }).palette, "codex");
 

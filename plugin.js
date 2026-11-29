@@ -302,11 +302,16 @@ ${S} form[data-composer-surface]:not(.buzz-composer) {
 }`);
   }
 
-  // 1. Disable message row hover background change (compact + bubble modes).
+  // 1. Disable message row hover background change (compact + bubble modes),
+  // including agent thinking/activity previews and the first-agent welcome row
+  // which share Buzz's .message class without data-highlight-surface.
   if (prefs.disableRowHover) {
     parts.push(`
 ${S}[data-message-density="compact"] [data-highlight-surface]:not([data-thread-open]):hover::before,
-${S}[data-message-density="compact"] [data-highlight-surface][data-actions-revealed]:not([data-thread-open])::before {
+${S}[data-message-density="compact"] [data-highlight-surface][data-actions-revealed]:not([data-thread-open])::before,
+${S}[data-message-density="compact"] [data-agent-response-preview]:not([data-thread-open]):hover::before,
+${S}[data-message-density="compact"] [data-agent-response-preview][data-actions-revealed]:not([data-thread-open])::before,
+${S}[data-message-density="compact"] article[data-layout="timeline"][aria-label="Welcome to Buzz"]:hover::before {
   content: none !important;
 }
 ${S} [data-highlight-surface]:not([data-thread-open]) {

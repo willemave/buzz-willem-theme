@@ -74,6 +74,8 @@ test("buildThemeCss respects master switch, scoped modes, own-bubbles, and toggl
   const full = buildThemeCss(DEFAULT_PREFS);
   assert.match(full, /\[data-highlight-surface\]:not\(\[data-thread-open\]\):hover::before/);
   assert.match(full, /\[data-actions-revealed\]:not\(\[data-thread-open\]\)::before/);
+  assert.match(full, /\[data-agent-response-preview\]:not\(\[data-thread-open\]\):hover::before/);
+  assert.match(full, /article\[data-layout="timeline"\]\[aria-label="Welcome to Buzz"\]:hover::before/);
   assert.match(full, /\[data-color-mode="dark"\]/);
   assert.match(full, /\[data-color-mode="light"\]/);
   assert.match(full, /\[data-message-action-anchor\]:not\(\[data-own\]\)/);
@@ -93,7 +95,7 @@ test("buildThemeCss respects master switch, scoped modes, own-bubbles, and toggl
 
   assert.match(full, /\[data-agent-response-preview\] > div > div > div:last-child/);
   const borderedThinking = buildThemeCss({ ...DEFAULT_PREFS, cleanThinking: false });
-  assert.doesNotMatch(borderedThinking, /\[data-agent-response-preview\]/);
+  assert.doesNotMatch(borderedThinking, /\[data-agent-response-preview\] > div > div > div:last-child/);
 
   const blueInline = buildThemeCss({ ...DEFAULT_PREFS, inlineCodeTint: "blue" });
   assert.match(blueInline, /--sc-inline-code-text: #0550ae/);

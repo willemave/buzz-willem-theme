@@ -99,7 +99,7 @@ test("buildThemeCss respects master switch, scoped modes, own-bubbles, and toggl
   assert.match(blueInline, /--sc-inline-code-text: #0550ae/);
   assert.match(blueInline, /--sc-inline-code-text: #79c0ff/);
 
-  assert.match(full, /\[data-message-composer\] \{\s*border-bottom-width: 0/);
+  assert.match(full, /form\[data-composer-surface\]:not\(\.buzz-composer\) \{\s*border-bottom-width: 0/);
   assert.doesNotMatch(buildThemeCss({ ...DEFAULT_PREFS, flushComposer: false }), /data-composer-dock/);
 
   const textOnly = buildThemeCss({ ...DEFAULT_PREFS, inlineCodeStyle: "text" });

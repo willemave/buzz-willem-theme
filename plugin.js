@@ -287,13 +287,15 @@ ${S} {
 
   // 0. Composer runs into the window's bottom edge: no bottom gap, border or
   // rounded bottom corners. Thread sheets drawn around it extend past the edge.
+  // Buzz 1.0.6 marks the message composer only with data-composer-surface;
+  // .buzz-composer is the design-system composer used outside conversations.
   if (prefs.flushComposer) {
     parts.push(`
 ${S} [data-composer-dock],
-${S} [data-message-composer] {
+${S} form[data-composer-surface]:not(.buzz-composer) {
   margin-bottom: 0;
 }
-${S} [data-message-composer] {
+${S} form[data-composer-surface]:not(.buzz-composer) {
   border-bottom-width: 0;
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;

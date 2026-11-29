@@ -102,6 +102,10 @@ test("buildThemeCss respects master switch, scoped modes, own-bubbles, and toggl
   assert.match(full, /\[data-message-composer\] \{\s*border-bottom-width: 0/);
   assert.doesNotMatch(buildThemeCss({ ...DEFAULT_PREFS, flushComposer: false }), /data-composer-dock/);
 
+  const textOnly = buildThemeCss({ ...DEFAULT_PREFS, inlineCodeStyle: "text" });
+  assert.match(textOnly, /code:not\(\[data-sc-code\]\) \{[^}]*background: transparent;\s*border: 0;/);
+  assert.equal(normalizePrefs({ inlineCodeStyle: "outline" }).inlineCodeStyle, "chip");
+
   assert.doesNotMatch(full, /--font-sans/);
   assert.match(buildThemeCss({ ...DEFAULT_PREFS, uiFont: "avenir" }), /--font-sans: "Avenir Next"/);
   assert.equal(normalizePrefs({ uiFont: "comic-sans" }).uiFont, "default");

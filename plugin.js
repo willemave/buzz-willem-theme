@@ -21,6 +21,7 @@ export const DEFAULT_PREFS = Object.freeze({
   codexSurfaces: true,
   coloredMarkdown: true,
   inlineCodeTint: "coral", // a key of INLINE_TINTS
+  inlineCodeStyle: "chip", // a key of INLINE_CODE_STYLES
   slackRhythm: true,
   syntaxHighlight: true,
   uiFont: "default", // a key of UI_FONTS
@@ -82,6 +83,19 @@ const INLINE_TINTS = Object.freeze({
   },
 });
 
+// How an inline `code` span is boxed. Every style keeps the tint's text color
+// and the monospace font.
+const INLINE_CODE_STYLES = Object.freeze({
+  chip: "",
+  fill: `
+  border-color: transparent;`,
+  text: `
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-weight: 500;`,
+});
+
 // "default" keeps Buzz's own --font-sans. The others use fonts that ship with
 // macOS, so the plugin loads nothing over the network.
 const UI_FONTS = Object.freeze({
@@ -128,6 +142,7 @@ export function normalizePrefs(raw) {
     codexSurfaces: bool("codexSurfaces"),
     coloredMarkdown: bool("coloredMarkdown"),
     inlineCodeTint: choice("inlineCodeTint", INLINE_TINTS),
+    inlineCodeStyle: choice("inlineCodeStyle", INLINE_CODE_STYLES),
     slackRhythm: bool("slackRhythm"),
     syntaxHighlight: bool("syntaxHighlight"),
     uiFont: choice("uiFont", UI_FONTS),
@@ -479,9 +494,10 @@ ${MSG_PLAIN} :not(pre) > code:not([data-sc-code]) {
   border: 1px solid var(--sc-inline-code-border);
   border-radius: 5px;
   padding: 1px 5px;
+  font-family: var(--font-mono);
   font-size: 0.86em;
   line-height: 1.35;
-  letter-spacing: 0;
+  letter-spacing: 0;${INLINE_CODE_STYLES[prefs.inlineCodeStyle]}
 }
 ${MSG_PLAIN} blockquote {
   background: var(--sc-quote-bg);
@@ -852,6 +868,12 @@ const TINT_CHOICES = [
   ["ink", "Ink"],
 ];
 
+const INLINE_CODE_STYLE_CHOICES = [
+  ["chip", "Border and fill"],
+  ["fill", "Fill only"],
+  ["text", "Colored text only"],
+];
+
 const FONT_CHOICES = [
   ["default", "Inter (Buzz)"],
   ["system", "SF Pro"],
@@ -1065,6 +1087,14 @@ export function components(React, store, ui) {
                 boxShadow: `0 0 0 2px ${INLINE_TINTS[value].light.border}`,
               },
             }),
+        h(ChoiceRow, {
+          label: "Inline code style",
+          choices: INLINE_CODE_STYLE_CHOICES,
+          selected: prefs.inlineCodeStyle,
+          disabled: disabled || !prefs.coloredMarkdown,
+          onSelect: (inlineCodeStyle) => store.update({ inlineCodeStyle }),
+          renderLabel: (value, label) => label,
+        }),
             label,
           ],
         }),

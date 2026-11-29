@@ -26,6 +26,10 @@ export const DEFAULT_PREFS = Object.freeze({
   slackRhythm: true,
   syntaxHighlight: true,
   uiFont: "default", // a key of UI_FONTS
+  sidebarFontSize: "default", // a key of COMPACT_FONT_SIZES
+  messageFontSize: "default", // a key of PROSE_FONT_SIZES
+  composerFontSize: "default", // a key of PROSE_FONT_SIZES
+  codeFontSize: "default", // a key of COMPACT_FONT_SIZES
 });
 
 const PALETTES = Object.freeze({
@@ -322,6 +326,26 @@ const UI_FONTS = Object.freeze({
   mono: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
 });
 
+const COMPACT_FONT_SIZES = Object.freeze({
+  default: null,
+  "11": 11,
+  "12": 12,
+  "13": 13,
+  "14": 14,
+  "15": 15,
+  "16": 16,
+});
+
+const PROSE_FONT_SIZES = Object.freeze({
+  default: null,
+  "12": 12,
+  "13": 13,
+  "14": 14,
+  "15": 15,
+  "16": 16,
+  "18": 18,
+});
+
 // Explicit allowlist of code, config, markup, and diff languages so bundled or
 // third-party renderers (mermaid, buzz-chart, graphviz, etc.) are never shadowed.
 const SUPPORTED_LANGUAGES = new Set([
@@ -361,6 +385,10 @@ export function normalizePrefs(raw) {
     slackRhythm: bool("slackRhythm"),
     syntaxHighlight: bool("syntaxHighlight"),
     uiFont: choice("uiFont", UI_FONTS),
+    sidebarFontSize: choice("sidebarFontSize", COMPACT_FONT_SIZES),
+    messageFontSize: choice("messageFontSize", PROSE_FONT_SIZES),
+    composerFontSize: choice("composerFontSize", PROSE_FONT_SIZES),
+    codeFontSize: choice("codeFontSize", COMPACT_FONT_SIZES),
   });
 }
 
@@ -736,6 +764,59 @@ ${S} [data-message-author] {
 [data-sc-diff="meta"] { color: var(--sc-tok-comment); font-weight: 500; }`);
   }
 
+  // 6. Per-area font sizes (left sidebar, message area, composer, and code).
+  const sidebarSize = COMPACT_FONT_SIZES[prefs.sidebarFontSize];
+  if (sidebarSize) {
+    const captionSize = Math.max(10, sidebarSize - 2);
+    parts.push(`
+${S} #shell-navigation,
+${S} .buzz-sidebar-navigation {
+  --text-body-sm: ${sidebarSize}px;
+  --text-body: ${sidebarSize}px;
+  --text-label-sm: ${sidebarSize}px;
+  --text-label: ${sidebarSize + 2}px;
+  --text-sm: ${sidebarSize}px;
+  --text-base: ${sidebarSize}px;
+  --text-caption: ${captionSize}px;
+  --text-xs: ${captionSize}px;
+}`);
+  }
+
+  const messageSize = PROSE_FONT_SIZES[prefs.messageFontSize];
+  if (messageSize) {
+    parts.push(`
+${S} [data-message-id],
+${S} [data-highlight-surface],
+${S} [data-agent-response-preview],
+${S} [data-message-action-anchor] {
+  --text-message: ${messageSize}px;
+}`);
+  }
+
+  const composerSize = PROSE_FONT_SIZES[prefs.composerFontSize];
+  if (composerSize) {
+    parts.push(`
+${S} [data-composer-dock],
+${S} form[data-composer-surface]:not(.buzz-composer) {
+  --text-message: ${composerSize}px;
+}`);
+  }
+
+  const codeSize = COMPACT_FONT_SIZES[prefs.codeFontSize];
+  if (codeSize) {
+    parts.push(`
+${S} {
+  --text-mono: ${codeSize}px;
+  --text-mono-sm: ${codeSize}px;
+  --text-mono-lg: ${codeSize}px;
+}
+${MSG_PLAIN} :not(pre) > code:not([data-sc-code]),
+${MSG} pre > code,
+${S} [data-sc-code] {
+  font-size: ${codeSize}px;
+}`);
+  }
+
   return parts.join("\n").trim();
 }
 
@@ -1043,6 +1124,20 @@ const FONT_CHOICES = [
   ["mono", "JetBrains Mono"],
 ];
 
+function sizeChoices(table) {
+  return Object.entries(table).map(([key, px]) => [key, px == null ? "Default" : `${px}px`]);
+}
+
+const COMPACT_SIZE_CHOICES = sizeChoices(COMPACT_FONT_SIZES);
+const PROSE_SIZE_CHOICES = sizeChoices(PROSE_FONT_SIZES);
+
+const FONT_SIZE_ROWS = [
+  { key: "sidebarFontSize", label: "Left sidebar font size", choices: COMPACT_SIZE_CHOICES },
+  { key: "messageFontSize", label: "Message area font size", choices: PROSE_SIZE_CHOICES },
+  { key: "composerFontSize", label: "Composer font size", choices: PROSE_SIZE_CHOICES },
+  { key: "codeFontSize", label: "Code font size", choices: COMPACT_SIZE_CHOICES },
+];
+
 const PREVIEW_CODE = `// Tokenized code block
 export async function applyTheme(mode: "light" | "dark") {
   const palette = mode === "dark" ? "#262624" : "#faf9f5";
@@ -1250,6 +1345,15 @@ export function components(React, store, ui) {
           onSelect: (uiFont) => store.update({ uiFont }),
           renderLabel: (value, label) => h("span", { style: { fontFamily: UI_FONTS[value] } }, label),
         }),
+        FONT_SIZE_ROWS.map((row) => h(ChoiceRow, {
+          key: row.key,
+          label: row.label,
+          choices: row.choices,
+          selected: prefs[row.key],
+          disabled,
+          onSelect: (value) => store.update({ [row.key]: value }),
+          renderLabel: (_value, label) => label,
+        })),
         h(ChoiceRow, {
           label: "Inline code color",
           choices: TINT_CHOICES,
@@ -1287,7 +1391,7 @@ export function components(React, store, ui) {
         h("span", { style: { fontSize: 12, fontWeight: 500, color: "var(--text-metadata)" } }, "Live message preview"),
         h(
           "div",
-          { "data-message-action-anchor": "", style: { fontSize: 14, lineHeight: 1.5, color: "var(--text-standard)" } },
+          { "data-message-action-anchor": "", style: { fontSize: "var(--text-message, 14px)", lineHeight: 1.5, color: "var(--text-standard)" } },
           h(
             "div",
             null,

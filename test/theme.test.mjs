@@ -113,6 +113,25 @@ test("buildThemeCss respects master switch, scoped modes, own-bubbles, and toggl
   assert.match(buildThemeCss({ ...DEFAULT_PREFS, uiFont: "avenir" }), /--font-sans: "Avenir Next"/);
   assert.equal(normalizePrefs({ uiFont: "comic-sans" }).uiFont, "default");
 
+  assert.doesNotMatch(full, /#shell-navigation,\s*:root\[data-willem-theme="on"\] \.buzz-sidebar-navigation/);
+  assert.doesNotMatch(full, /--text-message:/);
+  assert.doesNotMatch(full, /--text-mono:/);
+  const sized = buildThemeCss({
+    ...DEFAULT_PREFS,
+    sidebarFontSize: "12",
+    messageFontSize: "16",
+    composerFontSize: "15",
+    codeFontSize: "13",
+  });
+  assert.match(sized, /#shell-navigation[\s\S]*--text-body-sm: 12px;[\s\S]*--text-caption: 10px;/);
+  assert.match(sized, /\[data-message-id\][\s\S]*--text-message: 16px;/);
+  assert.match(sized, /form\[data-composer-surface\]:not\(\.buzz-composer\) \{\s*--text-message: 15px;/);
+  assert.match(sized, /--text-mono-sm: 13px;[\s\S]*\[data-sc-code\] \{\s*font-size: 13px;/);
+  assert.equal(normalizePrefs({ sidebarFontSize: "99", messageFontSize: "toString", composerFontSize: "14", codeFontSize: "11" }).sidebarFontSize, "default");
+  assert.equal(normalizePrefs({ sidebarFontSize: "99", messageFontSize: "toString", composerFontSize: "14", codeFontSize: "11" }).messageFontSize, "default");
+  assert.equal(normalizePrefs({ sidebarFontSize: "99", messageFontSize: "toString", composerFontSize: "14", codeFontSize: "11" }).composerFontSize, "14");
+  assert.equal(normalizePrefs({ sidebarFontSize: "99", messageFontSize: "toString", composerFontSize: "14", codeFontSize: "11" }).codeFontSize, "11");
+
   const claude = buildThemeCss({ ...DEFAULT_PREFS, palette: "claude" });
   assert.match(claude, /--bg-app: #262626/);
   assert.match(claude, /--surface-panel: #191919/);

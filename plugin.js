@@ -1,6 +1,6 @@
-// Slack × Codex Theme for Buzz: disables message row hover tint, applies
-// Slack's message rhythm with Codex's neutral surfaces, colored markdown, and
-// syntax-highlighted code blocks in both Light and Dark modes.
+// Willem's Theme for Buzz: disables message row hover tint, applies a
+// Slack-like message rhythm with Codex-like neutral surfaces, colored markdown,
+// and syntax-highlighted code blocks in both Light and Dark modes.
 //
 // Self-contained ES module: no imports, no top-level work.
 
@@ -17,7 +17,7 @@ export const DEFAULT_PREFS = Object.freeze({
   cleanThinking: true,
   codexSurfaces: true,
   coloredMarkdown: true,
-  inlineCodeTint: "coral", // "coral" | "blue" | "neutral"
+  inlineCodeTint: "coral", // a key of INLINE_TINTS
   slackRhythm: true,
   syntaxHighlight: true,
 });
@@ -30,6 +30,26 @@ const INLINE_TINTS = Object.freeze({
   blue: {
     light: { text: "#0550ae", bg: "#eff6ff", border: "#c7ddfd" },
     dark: { text: "#79c0ff", bg: "rgba(121, 192, 255, 0.11)", border: "rgba(121, 192, 255, 0.24)" },
+  },
+  green: {
+    light: { text: "#1a7f37", bg: "#effbf1", border: "#c3e9cc" },
+    dark: { text: "#7ee787", bg: "rgba(126, 231, 135, 0.11)", border: "rgba(126, 231, 135, 0.24)" },
+  },
+  teal: {
+    light: { text: "#0f766e", bg: "#ecfdfa", border: "#bdeee6" },
+    dark: { text: "#5eead4", bg: "rgba(94, 234, 212, 0.11)", border: "rgba(94, 234, 212, 0.24)" },
+  },
+  purple: {
+    light: { text: "#8250df", bg: "#f6f1ff", border: "#e0d4fb" },
+    dark: { text: "#d2a8ff", bg: "rgba(210, 168, 255, 0.11)", border: "rgba(210, 168, 255, 0.24)" },
+  },
+  pink: {
+    light: { text: "#bf3989", bg: "#fff0f7", border: "#f6cde3" },
+    dark: { text: "#ff9bce", bg: "rgba(255, 155, 206, 0.11)", border: "rgba(255, 155, 206, 0.24)" },
+  },
+  amber: {
+    light: { text: "#9a6700", bg: "#fff8e6", border: "#f5e0a8" },
+    dark: { text: "#e3b341", bg: "rgba(227, 179, 65, 0.11)", border: "rgba(227, 179, 65, 0.24)" },
   },
   neutral: {
     light: { text: "#1f2328", bg: "#f3f4f6", border: "#dfe3ea" },
@@ -755,8 +775,13 @@ const TOGGLES = [
 ];
 
 const TINT_CHOICES = [
-  ["coral", "Codex coral"],
-  ["blue", "Codex blue"],
+  ["coral", "Coral"],
+  ["blue", "Blue"],
+  ["green", "Green"],
+  ["teal", "Teal"],
+  ["purple", "Purple"],
+  ["pink", "Pink"],
+  ["amber", "Amber"],
   ["neutral", "Neutral"],
 ];
 
@@ -869,12 +894,12 @@ export function components(React, store, ui) {
     return h(
       "div",
       { style: { display: "grid", gap: "var(--space-4)" } },
-      h("h1", { style: { margin: 0, fontSize: "var(--text-heading, 20px)", fontWeight: 600, color: "var(--text-standard)" } }, "Slack × Codex"),
+      h("h1", { style: { margin: 0, fontSize: "var(--text-heading, 20px)", fontWeight: 600, color: "var(--text-standard)" } }, "Willem's Theme"),
       h(
         "section",
         { style: { ...CARD_STYLE, gap: "var(--space-1)" } },
         h(ToggleRow, {
-          label: "Enable Slack × Codex theme",
+          label: "Enable Willem's Theme",
           description: "Master switch. Turning off restores Buzz defaults immediately.",
           checked: prefs.enabled,
           onChange: (enabled) => store.update({ enabled }),
@@ -906,7 +931,7 @@ export function components(React, store, ui) {
           h("span", { style: { fontSize: 13, fontWeight: 500, color: "var(--text-standard)" } }, "Inline code color"),
           h(
             "div",
-            { role: "group", "aria-label": "Inline code color", style: { display: "flex", gap: 6 } },
+            { role: "group", "aria-label": "Inline code color", style: { display: "flex", flexWrap: "wrap", gap: 6 } },
             TINT_CHOICES.map(([value, label]) => {
               const selected = prefs.inlineCodeTint === value;
               return h(
@@ -918,6 +943,9 @@ export function components(React, store, ui) {
                   "aria-pressed": selected,
                   onClick: () => store.update({ inlineCodeTint: value }),
                   style: {
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
                     font: "inherit",
                     fontSize: 12,
                     fontWeight: selected ? 600 : 400,
@@ -929,6 +957,16 @@ export function components(React, store, ui) {
                     color: "var(--text-standard)",
                   },
                 },
+                h("span", {
+                  "aria-hidden": true,
+                  style: {
+                    width: 10,
+                    height: 10,
+                    borderRadius: "50%",
+                    background: INLINE_TINTS[value].light.text,
+                    boxShadow: `0 0 0 1px ${INLINE_TINTS[value].light.border}`,
+                  },
+                }),
                 label,
               );
             }),
@@ -952,7 +990,7 @@ export function components(React, store, ui) {
               "Updated ",
               h("code", null, "plugin.js"),
               " with ",
-              h("strong", null, "Slack × Codex"),
+              h("strong", null, "Willem's Theme"),
               " styling and ",
               h("a", { href: "#preview", onClick: (e) => e.preventDefault() }, "docs link"),
               ".",
@@ -1042,7 +1080,7 @@ export function apply(ctx) {
 
   ctx.settingsCards.register({
     id: "theme",
-    title: "Slack × Codex",
+    title: "Willem's Theme",
     group: "Plugins",
     component: SettingsCard,
   });

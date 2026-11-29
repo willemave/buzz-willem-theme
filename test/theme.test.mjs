@@ -99,6 +99,13 @@ test("buildThemeCss respects master switch, scoped modes, own-bubbles, and toggl
   assert.match(blueInline, /--sc-inline-code-text: #0550ae/);
   assert.match(blueInline, /--sc-inline-code-text: #79c0ff/);
 
+  assert.match(full, /\[data-message-composer\] \{\s*border-bottom-width: 0/);
+  assert.doesNotMatch(buildThemeCss({ ...DEFAULT_PREFS, flushComposer: false }), /data-composer-dock/);
+
+  assert.doesNotMatch(full, /--font-sans/);
+  assert.match(buildThemeCss({ ...DEFAULT_PREFS, uiFont: "avenir" }), /--font-sans: "Avenir Next"/);
+  assert.equal(normalizePrefs({ uiFont: "comic-sans" }).uiFont, "default");
+
   const noCode = buildThemeCss({ ...DEFAULT_PREFS, coloredMarkdown: false, syntaxHighlight: false });
   assert.doesNotMatch(noCode, /--sc-tok-keyword/);
   assert.doesNotMatch(noCode, /\[data-sc-code\]/);

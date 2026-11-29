@@ -16,12 +16,14 @@ export const DEFAULT_PREFS = Object.freeze({
   enabled: true,
   disableRowHover: true,
   hideTopBar: true,
+  flushComposer: true,
   cleanThinking: true,
   codexSurfaces: true,
   coloredMarkdown: true,
   inlineCodeTint: "coral", // a key of INLINE_TINTS
   slackRhythm: true,
   syntaxHighlight: true,
+  uiFont: "default", // a key of UI_FONTS
 });
 
 const INLINE_TINTS = Object.freeze({
@@ -57,6 +59,39 @@ const INLINE_TINTS = Object.freeze({
     light: { text: "#1f2328", bg: "#f3f4f6", border: "#dfe3ea" },
     dark: { text: "#d8dee9", bg: "#1f232c", border: "#303644" },
   },
+  // Two-tone: the border uses a different hue from the text.
+  ocean: {
+    light: { text: "#0550ae", bg: "#effaf8", border: "#4fbfae" },
+    dark: { text: "#79c0ff", bg: "rgba(94, 234, 212, 0.08)", border: "rgba(94, 234, 212, 0.5)" },
+  },
+  sunset: {
+    light: { text: "#c7254e", bg: "#fff8eb", border: "#e8a93a" },
+    dark: { text: "#ff7b72", bg: "rgba(227, 179, 65, 0.08)", border: "rgba(227, 179, 65, 0.55)" },
+  },
+  grape: {
+    light: { text: "#8250df", bg: "#fff3f9", border: "#e78fc0" },
+    dark: { text: "#d2a8ff", bg: "rgba(255, 155, 206, 0.08)", border: "rgba(255, 155, 206, 0.5)" },
+  },
+  forest: {
+    light: { text: "#1a7f37", bg: "#f2f8ff", border: "#7fb6ec" },
+    dark: { text: "#7ee787", bg: "rgba(121, 192, 255, 0.08)", border: "rgba(121, 192, 255, 0.5)" },
+  },
+  ink: {
+    light: { text: "#1f2328", bg: "#fff6f7", border: "#ec8fa3" },
+    dark: { text: "#e6edf3", bg: "rgba(255, 123, 114, 0.07)", border: "rgba(255, 123, 114, 0.55)" },
+  },
+});
+
+// "default" keeps Buzz's own --font-sans. The others use fonts that ship with
+// macOS, so the plugin loads nothing over the network.
+const UI_FONTS = Object.freeze({
+  default: '"Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, sans-serif',
+  system: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif',
+  rounded: 'ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif',
+  helvetica: '"Helvetica Neue", Helvetica, Arial, sans-serif',
+  avenir: '"Avenir Next", Avenir, -apple-system, system-ui, sans-serif',
+  serif: '"New York", ui-serif, Charter, Georgia, serif',
+  mono: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
 });
 
 // Explicit allowlist of code, config, markup, and diff languages so bundled or
@@ -81,19 +116,21 @@ export function matchesCodeLanguage(language) {
 export function normalizePrefs(raw) {
   const src = raw && typeof raw === "object" ? raw : {};
   const bool = (key) => (typeof src[key] === "boolean" ? src[key] : DEFAULT_PREFS[key]);
-  const tint = typeof src.inlineCodeTint === "string" && Object.hasOwn(INLINE_TINTS, src.inlineCodeTint)
-    ? src.inlineCodeTint
-    : DEFAULT_PREFS.inlineCodeTint;
+  const choice = (key, table) => (
+    typeof src[key] === "string" && Object.hasOwn(table, src[key]) ? src[key] : DEFAULT_PREFS[key]
+  );
   return Object.freeze({
     enabled: bool("enabled"),
     disableRowHover: bool("disableRowHover"),
     hideTopBar: bool("hideTopBar"),
+    flushComposer: bool("flushComposer"),
     cleanThinking: bool("cleanThinking"),
     codexSurfaces: bool("codexSurfaces"),
     coloredMarkdown: bool("coloredMarkdown"),
-    inlineCodeTint: tint,
+    inlineCodeTint: choice("inlineCodeTint", INLINE_TINTS),
     slackRhythm: bool("slackRhythm"),
     syntaxHighlight: bool("syntaxHighlight"),
+    uiFont: choice("uiFont", UI_FONTS),
   });
 }
 
@@ -223,6 +260,28 @@ ${DARK} {
   --sc-tok-diff-del-bg: rgba(248, 81, 73, 0.16);
   --sc-tok-diff-hunk: #79c0ff;
   --sc-tok-diff-hunk-bg: rgba(56, 139, 253, 0.14);
+}`);
+  }
+
+  if (prefs.uiFont !== "default") {
+    parts.push(`
+${S} {
+  --font-sans: ${UI_FONTS[prefs.uiFont]};
+}`);
+  }
+
+  // 0. Composer runs into the window's bottom edge: no bottom gap, border or
+  // rounded bottom corners. Thread sheets drawn around it extend past the edge.
+  if (prefs.flushComposer) {
+    parts.push(`
+${S} [data-composer-dock],
+${S} [data-message-composer] {
+  margin-bottom: 0;
+}
+${S} [data-message-composer] {
+  border-bottom-width: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
 }`);
   }
 
@@ -769,6 +828,7 @@ export function applyThemeToDocument(doc, prefs) {
 const TOGGLES = [
   { key: "disableRowHover", label: "Disable message row hover color", description: "Keep message rows steady when the pointer moves over them." },
   { key: "hideTopBar", label: "Hide top bar & dock usage rings in left rail", description: "Give the main conversation full vertical height and stack plan usage rings at bottom-left (⌘K opens Search)." },
+  { key: "flushComposer", label: "Composer flush with bottom edge", description: "Remove the gap and rounded corners under the composer for a little more vertical space." },
   { key: "cleanThinking", label: "Borderless agent thinking state", description: "Remove the border and pill fill on agent thinking and activity previews." },
   { key: "codexSurfaces", label: "Codex surfaces & crisp corners", description: "Neutral monochrome/slate surfaces, 1px hairline borders, and tighter radii." },
   { key: "coloredMarkdown", label: "Codex colored markdown", description: "Blue links, stronger headings, accented blockquotes, tinted inline code, and striped tables." },
@@ -785,6 +845,21 @@ const TINT_CHOICES = [
   ["pink", "Pink"],
   ["amber", "Amber"],
   ["neutral", "Neutral"],
+  ["ocean", "Ocean"],
+  ["sunset", "Sunset"],
+  ["grape", "Grape"],
+  ["forest", "Forest"],
+  ["ink", "Ink"],
+];
+
+const FONT_CHOICES = [
+  ["default", "Inter (Buzz)"],
+  ["system", "SF Pro"],
+  ["rounded", "SF Rounded"],
+  ["helvetica", "Helvetica Neue"],
+  ["avenir", "Avenir Next"],
+  ["serif", "New York"],
+  ["mono", "JetBrains Mono"],
 ];
 
 const PREVIEW_CODE = `// Tokenized Codex-style code block
@@ -888,6 +963,55 @@ export function components(React, store, ui) {
     );
   }
 
+  function ChoiceRow({ label, choices, selected, disabled, onSelect, renderLabel }) {
+    return h(
+      "div",
+      {
+        style: {
+          display: "grid",
+          gap: "var(--space-2)",
+          paddingTop: "var(--space-2)",
+          marginTop: "var(--space-1)",
+          borderTop: "1px solid var(--border-standard)",
+          opacity: disabled ? 0.5 : 1,
+        },
+      },
+      h("span", { style: { fontSize: 13, fontWeight: 500, color: "var(--text-standard)" } }, label),
+      h(
+        "div",
+        { role: "group", "aria-label": label, style: { display: "flex", flexWrap: "wrap", gap: 6 } },
+        choices.map(([value, choiceLabel]) => {
+          const isSelected = selected === value;
+          return h(
+            "button",
+            {
+              key: value,
+              type: "button",
+              disabled,
+              "aria-pressed": isSelected,
+              onClick: () => onSelect(value),
+              style: {
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                font: "inherit",
+                fontSize: 12,
+                fontWeight: isSelected ? 600 : 400,
+                padding: "4px 10px",
+                borderRadius: 6,
+                cursor: disabled ? "default" : "pointer",
+                border: `1px solid ${isSelected ? "var(--border-prominent)" : "var(--border-standard)"}`,
+                background: isSelected ? "var(--affordance-selected)" : "transparent",
+                color: "var(--text-standard)",
+              },
+            },
+            renderLabel(value, choiceLabel),
+          );
+        }),
+      ),
+    );
+  }
+
   function SettingsCard() {
     const prefs = React.useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
     const Button = ui?.Button;
@@ -915,65 +1039,35 @@ export function components(React, store, ui) {
           disabled,
           onChange: (value) => store.update({ [item.key]: value }),
         })),
-        h(
-          "div",
-          {
-            style: {
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
-              gap: "var(--space-2)",
-              paddingTop: "var(--space-2)",
-              marginTop: "var(--space-1)",
-              borderTop: "1px solid var(--border-standard)",
-              opacity: disabled || !prefs.coloredMarkdown ? 0.5 : 1,
-            },
-          },
-          h("span", { style: { fontSize: 13, fontWeight: 500, color: "var(--text-standard)" } }, "Inline code color"),
-          h(
-            "div",
-            { role: "group", "aria-label": "Inline code color", style: { display: "flex", flexWrap: "wrap", gap: 6 } },
-            TINT_CHOICES.map(([value, label]) => {
-              const selected = prefs.inlineCodeTint === value;
-              return h(
-                "button",
-                {
-                  key: value,
-                  type: "button",
-                  disabled: disabled || !prefs.coloredMarkdown,
-                  "aria-pressed": selected,
-                  onClick: () => store.update({ inlineCodeTint: value }),
-                  style: {
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                    font: "inherit",
-                    fontSize: 12,
-                    fontWeight: selected ? 600 : 400,
-                    padding: "4px 10px",
-                    borderRadius: 6,
-                    cursor: disabled || !prefs.coloredMarkdown ? "default" : "pointer",
-                    border: `1px solid ${selected ? "var(--border-prominent)" : "var(--border-standard)"}`,
-                    background: selected ? "var(--affordance-selected)" : "transparent",
-                    color: "var(--text-standard)",
-                  },
-                },
-                h("span", {
-                  "aria-hidden": true,
-                  style: {
-                    width: 10,
-                    height: 10,
-                    borderRadius: "50%",
-                    background: INLINE_TINTS[value].light.text,
-                    boxShadow: `0 0 0 1px ${INLINE_TINTS[value].light.border}`,
-                  },
-                }),
-                label,
-              );
+        h(ChoiceRow, {
+          label: "Font",
+          choices: FONT_CHOICES,
+          selected: prefs.uiFont,
+          disabled,
+          onSelect: (uiFont) => store.update({ uiFont }),
+          renderLabel: (value, label) => h("span", { style: { fontFamily: UI_FONTS[value] } }, label),
+        }),
+        h(ChoiceRow, {
+          label: "Inline code color",
+          choices: TINT_CHOICES,
+          selected: prefs.inlineCodeTint,
+          disabled: disabled || !prefs.coloredMarkdown,
+          onSelect: (inlineCodeTint) => store.update({ inlineCodeTint }),
+          renderLabel: (value, label) => [
+            h("span", {
+              key: "swatch",
+              "aria-hidden": true,
+              style: {
+                width: 10,
+                height: 10,
+                borderRadius: "50%",
+                background: INLINE_TINTS[value].light.text,
+                boxShadow: `0 0 0 2px ${INLINE_TINTS[value].light.border}`,
+              },
             }),
-          ),
-        ),
+            label,
+          ],
+        }),
       ),
       h(
         "section",

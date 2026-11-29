@@ -118,28 +118,28 @@ test("buildThemeCss respects master switch, scoped modes, own-bubbles, and toggl
   assert.doesNotMatch(full, /--text-mono:/);
   const sized = buildThemeCss({
     ...DEFAULT_PREFS,
-    sidebarFontSize: "12",
-    messageFontSize: "16",
-    composerFontSize: "15",
-    codeFontSize: "13",
+    sidebarFontSize: 12.5,
+    messageFontSize: 16.5,
+    composerFontSize: 15,
+    codeFontSize: 13,
   });
-  assert.match(sized, /#shell-navigation[\s\S]*--text-body-sm: 12px;[\s\S]*--text-caption: 10px;/);
-  assert.match(sized, /\[data-message-id\][\s\S]*--text-message: 16px;/);
+  assert.match(sized, /#shell-navigation[\s\S]*--text-body-sm: 12\.5px;[\s\S]*--text-caption: 10\.5px;/);
+  assert.match(sized, /\[data-message-id\][\s\S]*--text-message: 16\.5px;/);
   assert.match(sized, /form\[data-composer-surface\]:not\(\.buzz-composer\) \{\s*--text-message: 15px;/);
   assert.match(sized, /--text-mono-sm: 13px;[\s\S]*\[data-sc-code\] \{\s*font-size: 13px;/);
-  assert.equal(normalizePrefs({ sidebarFontSize: "99", messageFontSize: "toString", composerFontSize: "14", codeFontSize: "11" }).sidebarFontSize, "default");
-  assert.equal(normalizePrefs({ sidebarFontSize: "99", messageFontSize: "toString", composerFontSize: "14", codeFontSize: "11" }).messageFontSize, "default");
-  assert.equal(normalizePrefs({ sidebarFontSize: "99", messageFontSize: "toString", composerFontSize: "14", codeFontSize: "11" }).composerFontSize, "14");
-  assert.equal(normalizePrefs({ sidebarFontSize: "99", messageFontSize: "toString", composerFontSize: "14", codeFontSize: "11" }).codeFontSize, "11");
+  assert.equal(normalizePrefs({ sidebarFontSize: 99, messageFontSize: "toString", composerFontSize: "14.4", codeFontSize: "default" }).sidebarFontSize, 20);
+  assert.equal(normalizePrefs({ sidebarFontSize: 99, messageFontSize: "toString", composerFontSize: "14.4", codeFontSize: "default" }).messageFontSize, null);
+  assert.equal(normalizePrefs({ sidebarFontSize: 99, messageFontSize: "toString", composerFontSize: "14.4", codeFontSize: "default" }).composerFontSize, 14.5);
+  assert.equal(normalizePrefs({ sidebarFontSize: 99, messageFontSize: "toString", composerFontSize: "14.4", codeFontSize: "default" }).codeFontSize, null);
 
   assert.doesNotMatch(full, /--type-weight-normal:/);
-  const heavier = buildThemeCss({ ...DEFAULT_PREFS, fontWeight: 550 });
-  assert.match(heavier, /--type-weight-normal: 550;/);
-  assert.match(heavier, /--type-weight-medium: 650;/);
-  assert.match(heavier, /--sc-bold-weight: 750;/);
-  assert.equal(normalizePrefs({ fontWeight: 200 }).fontWeight, 300);
-  assert.equal(normalizePrefs({ fontWeight: 900 }).fontWeight, 600);
-  assert.equal(normalizePrefs({ fontWeight: 430 }).fontWeight, 450);
+  const heavier = buildThemeCss({ ...DEFAULT_PREFS, fontWeight: 525 });
+  assert.match(heavier, /--type-weight-normal: 525;/);
+  assert.match(heavier, /--type-weight-medium: 625;/);
+  assert.match(heavier, /--sc-bold-weight: 725;/);
+  assert.equal(normalizePrefs({ fontWeight: 100 }).fontWeight, 200);
+  assert.equal(normalizePrefs({ fontWeight: 900 }).fontWeight, 700);
+  assert.equal(normalizePrefs({ fontWeight: 430 }).fontWeight, 425);
   assert.equal(normalizePrefs({ fontWeight: "bold" }).fontWeight, 400);
 
   const claude = buildThemeCss({ ...DEFAULT_PREFS, palette: "claude" });

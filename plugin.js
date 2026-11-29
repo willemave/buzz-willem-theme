@@ -26,11 +26,11 @@ export const DEFAULT_PREFS = Object.freeze({
   slackRhythm: true,
   syntaxHighlight: true,
   uiFont: "default", // a key of UI_FONTS
-  fontWeight: 400, // 300..600 in steps of 50 (400 = Buzz default)
-  sidebarFontSize: "default", // a key of COMPACT_FONT_SIZES
-  messageFontSize: "default", // a key of PROSE_FONT_SIZES
-  composerFontSize: "default", // a key of PROSE_FONT_SIZES
-  codeFontSize: "default", // a key of COMPACT_FONT_SIZES
+  fontWeight: 400, // 200..700 in steps of 25 (400 = Buzz default)
+  sidebarFontSize: null, // null (Buzz default) or 10..20px in 0.5px steps
+  messageFontSize: null, // null (Buzz default) or 10..24px in 0.5px steps
+  composerFontSize: null, // null (Buzz default) or 10..24px in 0.5px steps
+  codeFontSize: null, // null (Buzz default) or 10..20px in 0.5px steps
 });
 
 const PALETTES = Object.freeze({
@@ -327,25 +327,20 @@ const UI_FONTS = Object.freeze({
   mono: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
 });
 
-const COMPACT_FONT_SIZES = Object.freeze({
-  default: null,
-  "11": 11,
-  "12": 12,
-  "13": 13,
-  "14": 14,
-  "15": 15,
-  "16": 16,
+const FONT_SIZE_SPECS = Object.freeze({
+  sidebarFontSize: { label: "Left sidebar font size", min: 10, max: 20, step: 0.5, fallback: 14 },
+  messageFontSize: { label: "Message area font size", min: 10, max: 24, step: 0.5, fallback: 14 },
+  composerFontSize: { label: "Composer font size", min: 10, max: 24, step: 0.5, fallback: 14 },
+  codeFontSize: { label: "Code font size", min: 10, max: 20, step: 0.5, fallback: 12 },
 });
 
-const PROSE_FONT_SIZES = Object.freeze({
-  default: null,
-  "12": 12,
-  "13": 13,
-  "14": 14,
-  "15": 15,
-  "16": 16,
-  "18": 18,
-});
+function normalizeFontSize(raw, spec) {
+  if (raw == null || raw === "" || raw === "default") return null;
+  const n = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(n)) return null;
+  const clamped = Math.min(spec.max, Math.max(spec.min, n));
+  return Math.round(clamped / spec.step) * spec.step;
+}
 
 // Explicit allowlist of code, config, markup, and diff languages so bundled or
 // third-party renderers (mermaid, buzz-chart, graphviz, etc.) are never shadowed.
@@ -361,18 +356,18 @@ const SUPPORTED_LANGUAGES = new Set([
   "diff", "patch", "md", "markdown", "txt", "text", "plaintext",
 ]);
 
-const FONT_WEIGHT_MIN = 300;
-const FONT_WEIGHT_MAX = 600;
-const FONT_WEIGHT_STEP = 50;
-const FONT_WEIGHT_LABELS = Object.freeze({
-  300: "Light",
-  350: "Book",
-  400: "Regular",
-  450: "Regular+",
-  500: "Medium",
-  550: "Medium+",
-  600: "Semibold",
-});
+const FONT_WEIGHT_MIN = 200;
+const FONT_WEIGHT_MAX = 700;
+const FONT_WEIGHT_STEP = 25;
+
+function fontWeightName(weight) {
+  if (weight < 275) return "Extra Light";
+  if (weight < 375) return "Light";
+  if (weight < 450) return "Regular";
+  if (weight < 550) return "Medium";
+  if (weight < 650) return "Semibold";
+  return "Bold";
+}
 
 function normalizeFontWeight(raw) {
   const n = typeof raw === "number" ? raw : Number(raw);
@@ -407,10 +402,10 @@ export function normalizePrefs(raw) {
     syntaxHighlight: bool("syntaxHighlight"),
     uiFont: choice("uiFont", UI_FONTS),
     fontWeight: normalizeFontWeight(src.fontWeight),
-    sidebarFontSize: choice("sidebarFontSize", COMPACT_FONT_SIZES),
-    messageFontSize: choice("messageFontSize", PROSE_FONT_SIZES),
-    composerFontSize: choice("composerFontSize", PROSE_FONT_SIZES),
-    codeFontSize: choice("codeFontSize", COMPACT_FONT_SIZES),
+    sidebarFontSize: normalizeFontSize(src.sidebarFontSize, FONT_SIZE_SPECS.sidebarFontSize),
+    messageFontSize: normalizeFontSize(src.messageFontSize, FONT_SIZE_SPECS.messageFontSize),
+    composerFontSize: normalizeFontSize(src.composerFontSize, FONT_SIZE_SPECS.composerFontSize),
+    codeFontSize: normalizeFontSize(src.codeFontSize, FONT_SIZE_SPECS.codeFontSize),
   });
 }
 
@@ -811,9 +806,9 @@ ${S} body {
 }`);
   }
 
-  const sidebarSize = COMPACT_FONT_SIZES[prefs.sidebarFontSize];
+  const sidebarSize = normalizeFontSize(prefs.sidebarFontSize, FONT_SIZE_SPECS.sidebarFontSize);
   if (sidebarSize) {
-    const captionSize = Math.max(10, sidebarSize - 2);
+    const captionSize = Math.max(9, sidebarSize - 2);
     parts.push(`
 ${S} #shell-navigation,
 ${S} .buzz-sidebar-navigation {
@@ -828,7 +823,7 @@ ${S} .buzz-sidebar-navigation {
 }`);
   }
 
-  const messageSize = PROSE_FONT_SIZES[prefs.messageFontSize];
+  const messageSize = normalizeFontSize(prefs.messageFontSize, FONT_SIZE_SPECS.messageFontSize);
   if (messageSize) {
     parts.push(`
 ${S} [data-message-id],
@@ -839,7 +834,7 @@ ${S} [data-message-action-anchor] {
 }`);
   }
 
-  const composerSize = PROSE_FONT_SIZES[prefs.composerFontSize];
+  const composerSize = normalizeFontSize(prefs.composerFontSize, FONT_SIZE_SPECS.composerFontSize);
   if (composerSize) {
     parts.push(`
 ${S} [data-composer-dock],
@@ -848,7 +843,7 @@ ${S} form[data-composer-surface]:not(.buzz-composer) {
 }`);
   }
 
-  const codeSize = COMPACT_FONT_SIZES[prefs.codeFontSize];
+  const codeSize = normalizeFontSize(prefs.codeFontSize, FONT_SIZE_SPECS.codeFontSize);
   if (codeSize) {
     parts.push(`
 ${S} {
@@ -1170,19 +1165,7 @@ const FONT_CHOICES = [
   ["mono", "JetBrains Mono"],
 ];
 
-function sizeChoices(table) {
-  return Object.entries(table).map(([key, px]) => [key, px == null ? "Default" : `${px}px`]);
-}
-
-const COMPACT_SIZE_CHOICES = sizeChoices(COMPACT_FONT_SIZES);
-const PROSE_SIZE_CHOICES = sizeChoices(PROSE_FONT_SIZES);
-
-const FONT_SIZE_ROWS = [
-  { key: "sidebarFontSize", label: "Left sidebar font size", choices: COMPACT_SIZE_CHOICES },
-  { key: "messageFontSize", label: "Message area font size", choices: PROSE_SIZE_CHOICES },
-  { key: "composerFontSize", label: "Composer font size", choices: PROSE_SIZE_CHOICES },
-  { key: "codeFontSize", label: "Code font size", choices: COMPACT_SIZE_CHOICES },
-];
+const FONT_SIZE_KEYS = Object.keys(FONT_SIZE_SPECS);
 
 const PREVIEW_CODE = `// Tokenized code block
 export async function applyTheme(mode: "light" | "dark") {
@@ -1334,9 +1317,7 @@ export function components(React, store, ui) {
     );
   }
 
-  function WeightSliderRow({ value, disabled, onChange }) {
-    const label = FONT_WEIGHT_LABELS[value] ?? String(value);
-    const readout = value === DEFAULT_PREFS.fontWeight ? `${label} · ${value} (Default)` : `${label} · ${value}`;
+  function SliderRow({ label, min, max, step, value, readout, readoutStyle, ticks, isDefault, disabled, onChange, onReset }) {
     return h(
       "div",
       {
@@ -1352,17 +1333,40 @@ export function components(React, store, ui) {
       h(
         "div",
         { style: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "var(--space-3)" } },
-        h("span", { style: { fontSize: 13, fontWeight: 500, color: "var(--text-standard)" } }, "Font weight"),
-        h("span", { style: { fontSize: 12, fontWeight: value, color: "var(--text-subtle)", fontVariantNumeric: "tabular-nums" } }, readout),
+        h("span", { style: { fontSize: 13, fontWeight: 500, color: "var(--text-standard)" } }, label),
+        h(
+          "div",
+          { style: { display: "inline-flex", alignItems: "baseline", gap: 8 } },
+          h("span", { style: { fontSize: 12, color: "var(--text-subtle)", fontVariantNumeric: "tabular-nums", ...readoutStyle } }, readout),
+          !isDefault && onReset && h(
+            "button",
+            {
+              type: "button",
+              disabled,
+              onClick: onReset,
+              style: {
+                font: "inherit",
+                fontSize: 11,
+                padding: "1px 6px",
+                borderRadius: 4,
+                border: "1px solid var(--border-standard)",
+                background: "transparent",
+                color: "var(--text-metadata)",
+                cursor: disabled ? "default" : "pointer",
+              },
+            },
+            "Reset",
+          ),
+        ),
       ),
       h("input", {
         type: "range",
-        min: FONT_WEIGHT_MIN,
-        max: FONT_WEIGHT_MAX,
-        step: FONT_WEIGHT_STEP,
+        min,
+        max,
+        step,
         value,
         disabled,
-        "aria-label": "Font weight",
+        "aria-label": label,
         "aria-valuetext": readout,
         onChange: (event) => onChange(Number(event.target.value)),
         style: {
@@ -1372,12 +1376,10 @@ export function components(React, store, ui) {
           accentColor: "var(--sc-link, var(--affordance-prominent))",
         },
       }),
-      h(
+      ticks && h(
         "div",
         { style: { display: "flex", justifyContent: "space-between", fontSize: 11, color: "var(--text-metadata)" } },
-        h("span", { style: { fontWeight: 300 } }, "Light"),
-        h("span", { style: { fontWeight: 400 } }, "Regular"),
-        h("span", { style: { fontWeight: 600 } }, "Bold"),
+        ticks.map(([text, style], index) => h("span", { key: index, style }, text)),
       ),
     );
   }
@@ -1439,20 +1441,41 @@ export function components(React, store, ui) {
           onSelect: (uiFont) => store.update({ uiFont }),
           renderLabel: (value, label) => h("span", { style: { fontFamily: UI_FONTS[value] } }, label),
         }),
-        h(WeightSliderRow, {
+        h(SliderRow, {
+          label: "Font weight",
+          min: FONT_WEIGHT_MIN,
+          max: FONT_WEIGHT_MAX,
+          step: FONT_WEIGHT_STEP,
           value: prefs.fontWeight,
+          readout: prefs.fontWeight === DEFAULT_PREFS.fontWeight
+            ? `${fontWeightName(prefs.fontWeight)} · ${prefs.fontWeight} (Default)`
+            : `${fontWeightName(prefs.fontWeight)} · ${prefs.fontWeight}`,
+          readoutStyle: { fontWeight: prefs.fontWeight },
+          ticks: [["Light", { fontWeight: 200 }], ["Regular", { fontWeight: 400 }], ["Bold", { fontWeight: 700 }]],
+          isDefault: prefs.fontWeight === DEFAULT_PREFS.fontWeight,
           disabled,
           onChange: (fontWeight) => store.update({ fontWeight }),
+          onReset: () => store.update({ fontWeight: DEFAULT_PREFS.fontWeight }),
         }),
-        FONT_SIZE_ROWS.map((row) => h(ChoiceRow, {
-          key: row.key,
-          label: row.label,
-          choices: row.choices,
-          selected: prefs[row.key],
-          disabled,
-          onSelect: (value) => store.update({ [row.key]: value }),
-          renderLabel: (_value, label) => label,
-        })),
+        FONT_SIZE_KEYS.map((key) => {
+          const spec = FONT_SIZE_SPECS[key];
+          const current = prefs[key];
+          const isDefault = current == null;
+          return h(SliderRow, {
+            key,
+            label: spec.label,
+            min: spec.min,
+            max: spec.max,
+            step: spec.step,
+            value: isDefault ? spec.fallback : current,
+            readout: isDefault ? `${spec.fallback}px (Default)` : `${current}px`,
+            ticks: [[`${spec.min}px`], [`Default (${spec.fallback}px)`], [`${spec.max}px`]],
+            isDefault,
+            disabled,
+            onChange: (value) => store.update({ [key]: value }),
+            onReset: () => store.update({ [key]: null }),
+          });
+        }),
         h(ChoiceRow, {
           label: "Inline code color",
           choices: TINT_CHOICES,

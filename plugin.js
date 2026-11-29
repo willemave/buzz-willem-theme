@@ -543,16 +543,18 @@ ${MSG_PLAIN} hr { border-top-color: var(--sc-heading-rule); }`);
   }
 
   // 4. Slack message rhythm: tighter prose/list cadence and bolder author names.
+  // Keep block margin rules at (0, 1, 0) specificity to match Buzz's Markdown.module.css
+  // base rules so Buzz's .document > :first-child (margin-top: 0) and :last-child
+  // (margin-bottom: 0) resets still win and continuation timestamps align with line 1.
   if (prefs.slackRhythm) {
+    const MSG_RHYTHM = `:where(${S}) [data-message-action-anchor]`;
     parts.push(`
-${MSG} :where(p:not([data-single-emoji]), ul, ol, blockquote, pre, [data-copy-code], table, hr) {
+${MSG_RHYTHM} :where(p:not([data-single-emoji]), ul, ol, blockquote, pre, [data-copy-code], table, hr) {
   margin-block: 8px;
 }
-${MSG} :where(h1, h2, h3, h4, h5, h6) { margin: 12px 0 4px; }
-${MSG} blockquote > :first-child { margin-top: 0; }
-${MSG} blockquote > :last-child { margin-bottom: 0; }
-${MSG} li > :where(p, ul, ol) { margin-block: 4px; }
-${MSG} li + li { margin-top: 3px; }
+${MSG_RHYTHM} :where(h1, h2, h3, h4, h5, h6) { margin: 12px 0 4px; }
+${MSG_RHYTHM} li > :where(p, ul, ol) { margin-block: 4px; }
+${MSG_RHYTHM} li + li { margin-top: 3px; }
 ${MSG} :where(ul, ol) { padding-left: 20px; }
 ${S} [data-copy-author] strong,
 ${S} [data-message-author] {

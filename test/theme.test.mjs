@@ -80,6 +80,7 @@ test("buildThemeCss respects master switch, scoped modes, own-bubbles, and toggl
   assert.match(full, /\[data-color-mode="light"\]/);
   assert.match(full, /\[data-message-action-anchor\]:not\(\[data-own\]\)/);
   assert.match(full, /\[data-copy-code\]:has\(> \[data-sc-code-block\]\)/);
+  assert.match(full, /:where\(:root\[data-willem-theme="on"\]\) \[data-message-action-anchor\] :where\(p:not\(\[data-single-emoji\]\)/);
   assert.match(full, /\[data-copy-author\] strong/);
   assert.match(full, /--sc-inline-code-text: #c7254e/);
 

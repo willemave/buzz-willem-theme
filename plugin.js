@@ -1075,9 +1075,10 @@ export function components(React, store, ui) {
           selected: prefs.inlineCodeTint,
           disabled: disabled || !prefs.coloredMarkdown,
           onSelect: (inlineCodeTint) => store.update({ inlineCodeTint }),
-          renderLabel: (value, label) => [
+          renderLabel: (value, label) => h(
+            React.Fragment,
+            null,
             h("span", {
-              key: "swatch",
               "aria-hidden": true,
               style: {
                 width: 10,
@@ -1087,6 +1088,9 @@ export function components(React, store, ui) {
                 boxShadow: `0 0 0 2px ${INLINE_TINTS[value].light.border}`,
               },
             }),
+            label,
+          ),
+        }),
         h(ChoiceRow, {
           label: "Inline code style",
           choices: INLINE_CODE_STYLE_CHOICES,
@@ -1094,9 +1098,6 @@ export function components(React, store, ui) {
           disabled: disabled || !prefs.coloredMarkdown,
           onSelect: (inlineCodeStyle) => store.update({ inlineCodeStyle }),
           renderLabel: (value, label) => label,
-        }),
-            label,
-          ],
         }),
       ),
       h(

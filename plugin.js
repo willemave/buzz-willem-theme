@@ -14,6 +14,7 @@ const ROOT_ATTR = "data-willem-theme";
 
 export const DEFAULT_PREFS = Object.freeze({
   enabled: true,
+  palette: "codex", // a key of PALETTES
   disableRowHover: true,
   hideTopBar: true,
   flushComposer: true,
@@ -27,10 +28,225 @@ export const DEFAULT_PREFS = Object.freeze({
   uiFont: "default", // a key of UI_FONTS
 });
 
+const PALETTES = Object.freeze({
+  codex: {
+    label: "Codex",
+    swatch: { surface: "#141519", accent: "#0969da" },
+    surfacesDesc: "Neutral monochrome/slate surfaces, 1px hairline borders, and tighter radii.",
+    markdownDesc: "Blue links, stronger headings, accented blockquotes, tinted inline code, and striped tables.",
+    syntaxDesc: "Codex syntax colors and language headers for fenced code blocks.",
+    surfaces: {
+      light: {
+        "--bg-app": "#f4f5f7",
+        "--surface-base": "#f4f5f7",
+        "--surface-panel": "#ffffff",
+        "--surface-composer": "#ffffff",
+        "--surface-popover": "#ffffff",
+        "--surface-inset": "#f6f8fa",
+        "--border-standard": "#e4e7ec",
+        "--border-prominent": "#cfd5df",
+        "--text-standard": "#111318",
+        "--text-subtle": "#4b5563",
+        "--text-metadata": "#6b7280",
+      },
+      dark: {
+        "--bg-app": "#0d0e11",
+        "--surface-base": "#0d0e11",
+        "--surface-panel": "#141519",
+        "--surface-composer": "#1a1c22",
+        "--surface-popover": "#1b1d24",
+        "--surface-inset": "#101216",
+        "--border-standard": "#262933",
+        "--border-prominent": "#363a47",
+        "--text-standard": "#eceef2",
+        "--text-subtle": "#a1a7b3",
+        "--text-metadata": "#7b8290",
+      },
+    },
+    markdown: {
+      light: {
+        "--sc-link": "#0969da",
+        "--sc-link-hover": "#0550ae",
+        "--sc-heading": "#0d1117",
+        "--sc-heading-rule": "#e5e7eb",
+        "--sc-strong": "#0d1117",
+        "--sc-em": "#374151",
+        "--sc-marker": "#6e7781",
+        "--sc-quote-bar": "#0969da",
+        "--sc-quote-bg": "rgba(9, 105, 218, 0.045)",
+        "--sc-quote-text": "#374151",
+        "--sc-code-bg": "#f6f8fa",
+        "--sc-code-header": "#eef1f5",
+        "--sc-code-border": "#dde2ea",
+        "--sc-code-lang": "#57606a",
+        "--sc-code-text": "#1f2328",
+        "--sc-table-head": "#f3f5f8",
+        "--sc-table-stripe": "rgba(15, 23, 42, 0.02)",
+        "--sc-tok-keyword": "#cf222e",
+        "--sc-tok-string": "#0a3069",
+        "--sc-tok-comment": "#6e7781",
+        "--sc-tok-number": "#0550ae",
+        "--sc-tok-function": "#8250df",
+        "--sc-tok-type": "#953800",
+        "--sc-tok-property": "#116329",
+        "--sc-tok-operator": "#57606a",
+        "--sc-tok-diff-add": "#116329",
+        "--sc-tok-diff-add-bg": "rgba(26, 127, 55, 0.12)",
+        "--sc-tok-diff-del": "#cf222e",
+        "--sc-tok-diff-del-bg": "rgba(207, 34, 46, 0.10)",
+        "--sc-tok-diff-hunk": "#0550ae",
+        "--sc-tok-diff-hunk-bg": "rgba(9, 105, 218, 0.08)",
+      },
+      dark: {
+        "--sc-link": "#58a6ff",
+        "--sc-link-hover": "#79c0ff",
+        "--sc-heading": "#f4f6fa",
+        "--sc-heading-rule": "#262933",
+        "--sc-strong": "#ffffff",
+        "--sc-em": "#c9d1dc",
+        "--sc-marker": "#6e7681",
+        "--sc-quote-bar": "#58a6ff",
+        "--sc-quote-bg": "rgba(88, 166, 255, 0.06)",
+        "--sc-quote-text": "#b6beca",
+        "--sc-code-bg": "#0d1117",
+        "--sc-code-header": "#161b22",
+        "--sc-code-border": "#2b313a",
+        "--sc-code-lang": "#8b949e",
+        "--sc-code-text": "#e6edf3",
+        "--sc-table-head": "#181c24",
+        "--sc-table-stripe": "rgba(255, 255, 255, 0.025)",
+        "--sc-tok-keyword": "#ff7b72",
+        "--sc-tok-string": "#a5d6ff",
+        "--sc-tok-comment": "#8b949e",
+        "--sc-tok-number": "#79c0ff",
+        "--sc-tok-function": "#d2a8ff",
+        "--sc-tok-type": "#ffa657",
+        "--sc-tok-property": "#7ee787",
+        "--sc-tok-operator": "#c9d1d9",
+        "--sc-tok-diff-add": "#7ee787",
+        "--sc-tok-diff-add-bg": "rgba(46, 160, 67, 0.16)",
+        "--sc-tok-diff-del": "#ffa198",
+        "--sc-tok-diff-del-bg": "rgba(248, 81, 73, 0.16)",
+        "--sc-tok-diff-hunk": "#79c0ff",
+        "--sc-tok-diff-hunk-bg": "rgba(56, 139, 253, 0.14)",
+      },
+    },
+  },
+  claude: {
+    label: "Claude",
+    swatch: { surface: "#262624", accent: "#d97757" },
+    surfacesDesc: "Warm parchment and charcoal-stone surfaces, 1px hairline borders, and tighter radii.",
+    markdownDesc: "Terracotta links, stronger headings, warm blockquotes, tinted inline code, and striped tables.",
+    syntaxDesc: "Claude warm syntax colors and language headers for fenced code blocks.",
+    surfaces: {
+      light: {
+        "--bg-app": "#efede6",
+        "--surface-base": "#efede6",
+        "--surface-panel": "#faf9f5",
+        "--surface-composer": "#ffffff",
+        "--surface-popover": "#ffffff",
+        "--surface-inset": "#f3f1ea",
+        "--border-standard": "#e4e0d5",
+        "--border-prominent": "#cfc9ba",
+        "--text-standard": "#141413",
+        "--text-subtle": "#5c5a53",
+        "--text-metadata": "#737067",
+        "--border-focus": "#b85635",
+      },
+      dark: {
+        "--bg-app": "#1e1d1b",
+        "--surface-base": "#1e1d1b",
+        "--surface-panel": "#262624",
+        "--surface-composer": "#30302e",
+        "--surface-popover": "#2c2b29",
+        "--surface-inset": "#201f1d",
+        "--border-standard": "#3a3935",
+        "--border-prominent": "#4e4c46",
+        "--text-standard": "#eeece6",
+        "--text-subtle": "#b5b2a8",
+        "--text-metadata": "#8f8c82",
+        "--border-focus": "#e07a58",
+      },
+    },
+    markdown: {
+      light: {
+        "--sc-link": "#b34e2c",
+        "--sc-link-hover": "#8f3c20",
+        "--sc-heading": "#141413",
+        "--sc-heading-rule": "#e4e0d5",
+        "--sc-strong": "#141413",
+        "--sc-em": "#47453f",
+        "--sc-marker": "#b34e2c",
+        "--sc-quote-bar": "#c15f3c",
+        "--sc-quote-bg": "rgba(193, 95, 60, 0.065)",
+        "--sc-quote-text": "#4a4740",
+        "--sc-code-bg": "#f2efe7",
+        "--sc-code-header": "#e9e5da",
+        "--sc-code-border": "#ddd8ca",
+        "--sc-code-lang": "#67645c",
+        "--sc-code-text": "#1f1e1b",
+        "--sc-table-head": "#efeae0",
+        "--sc-table-stripe": "rgba(20, 20, 19, 0.025)",
+        "--sc-tok-keyword": "#b34e2c",
+        "--sc-tok-string": "#256445",
+        "--sc-tok-comment": "#6e6a61",
+        "--sc-tok-number": "#8f5310",
+        "--sc-tok-function": "#783b8a",
+        "--sc-tok-type": "#285985",
+        "--sc-tok-property": "#1b6565",
+        "--sc-tok-operator": "#57544c",
+        "--sc-tok-diff-add": "#1d663a",
+        "--sc-tok-diff-add-bg": "rgba(29, 102, 58, 0.12)",
+        "--sc-tok-diff-del": "#b4322a",
+        "--sc-tok-diff-del-bg": "rgba(180, 50, 42, 0.10)",
+        "--sc-tok-diff-hunk": "#b34e2c",
+        "--sc-tok-diff-hunk-bg": "rgba(179, 78, 44, 0.10)",
+      },
+      dark: {
+        "--sc-link": "#e07a58",
+        "--sc-link-hover": "#ec9779",
+        "--sc-heading": "#f4f2ec",
+        "--sc-heading-rule": "#3a3935",
+        "--sc-strong": "#faf8f2",
+        "--sc-em": "#d3d0c7",
+        "--sc-marker": "#d97757",
+        "--sc-quote-bar": "#d97757",
+        "--sc-quote-bg": "rgba(217, 119, 87, 0.09)",
+        "--sc-quote-text": "#c4c0b6",
+        "--sc-code-bg": "#1c1b19",
+        "--sc-code-header": "#242320",
+        "--sc-code-border": "#383733",
+        "--sc-code-lang": "#9b978d",
+        "--sc-code-text": "#eeece6",
+        "--sc-table-head": "#2c2b28",
+        "--sc-table-stripe": "rgba(255, 252, 245, 0.03)",
+        "--sc-tok-keyword": "#e07a58",
+        "--sc-tok-string": "#9bc89a",
+        "--sc-tok-comment": "#938f86",
+        "--sc-tok-number": "#e6b86a",
+        "--sc-tok-function": "#d3a6e3",
+        "--sc-tok-type": "#8abae0",
+        "--sc-tok-property": "#82c7b8",
+        "--sc-tok-operator": "#cac6bc",
+        "--sc-tok-diff-add": "#8fd19e",
+        "--sc-tok-diff-add-bg": "rgba(72, 160, 96, 0.16)",
+        "--sc-tok-diff-del": "#f08a7e",
+        "--sc-tok-diff-del-bg": "rgba(224, 96, 80, 0.16)",
+        "--sc-tok-diff-hunk": "#e07a58",
+        "--sc-tok-diff-hunk-bg": "rgba(224, 122, 88, 0.16)",
+      },
+    },
+  },
+});
+
 const INLINE_TINTS = Object.freeze({
   coral: {
     light: { text: "#c7254e", bg: "#fdf2f5", border: "#f3cdd8" },
     dark: { text: "#ff7b72", bg: "rgba(255, 123, 114, 0.11)", border: "rgba(255, 123, 114, 0.24)" },
+  },
+  clay: {
+    light: { text: "#b34e2c", bg: "#fbf3ee", border: "#ecc9b8" },
+    dark: { text: "#e07a58", bg: "rgba(224, 122, 88, 0.12)", border: "rgba(224, 122, 88, 0.28)" },
   },
   blue: {
     light: { text: "#0550ae", bg: "#eff6ff", border: "#c7ddfd" },
@@ -135,6 +351,7 @@ export function normalizePrefs(raw) {
   );
   return Object.freeze({
     enabled: bool("enabled"),
+    palette: choice("palette", PALETTES),
     disableRowHover: bool("disableRowHover"),
     hideTopBar: bool("hideTopBar"),
     flushComposer: bool("flushComposer"),
@@ -197,84 +414,29 @@ const DARK = `${S}[data-color-mode="dark"], ${S} [data-color-mode="dark"], ${S} 
 const MSG = `${S} [data-message-action-anchor]`;
 const MSG_PLAIN = `${MSG}:not([data-own])`;
 
+function cssVars(vars) {
+  return Object.entries(vars).map(([k, v]) => `  ${k}: ${v};`).join("\n");
+}
+
 export function buildThemeCss(prefs) {
   if (!prefs.enabled) return "";
+  const palette = PALETTES[prefs.palette] ?? PALETTES.codex;
   const tint = INLINE_TINTS[prefs.inlineCodeTint] ?? INLINE_TINTS.coral;
   const parts = [];
 
   if (prefs.coloredMarkdown || prefs.syntaxHighlight) {
     parts.push(`
 ${LIGHT} {
-  --sc-link: #0969da;
-  --sc-link-hover: #0550ae;
-  --sc-heading: #0d1117;
-  --sc-heading-rule: #e5e7eb;
-  --sc-strong: #0d1117;
-  --sc-em: #374151;
-  --sc-marker: #6e7781;
-  --sc-quote-bar: #0969da;
-  --sc-quote-bg: rgba(9, 105, 218, 0.045);
-  --sc-quote-text: #374151;
+${cssVars(palette.markdown.light)}
   --sc-inline-code-text: ${tint.light.text};
   --sc-inline-code-bg: ${tint.light.bg};
   --sc-inline-code-border: ${tint.light.border};
-  --sc-code-bg: #f6f8fa;
-  --sc-code-header: #eef1f5;
-  --sc-code-border: #dde2ea;
-  --sc-code-lang: #57606a;
-  --sc-code-text: #1f2328;
-  --sc-table-head: #f3f5f8;
-  --sc-table-stripe: rgba(15, 23, 42, 0.02);
-  --sc-tok-keyword: #cf222e;
-  --sc-tok-string: #0a3069;
-  --sc-tok-comment: #6e7781;
-  --sc-tok-number: #0550ae;
-  --sc-tok-function: #8250df;
-  --sc-tok-type: #953800;
-  --sc-tok-property: #116329;
-  --sc-tok-operator: #57606a;
-  --sc-tok-diff-add: #116329;
-  --sc-tok-diff-add-bg: rgba(26, 127, 55, 0.12);
-  --sc-tok-diff-del: #cf222e;
-  --sc-tok-diff-del-bg: rgba(207, 34, 46, 0.10);
-  --sc-tok-diff-hunk: #0550ae;
-  --sc-tok-diff-hunk-bg: rgba(9, 105, 218, 0.08);
 }
 ${DARK} {
-  --sc-link: #58a6ff;
-  --sc-link-hover: #79c0ff;
-  --sc-heading: #f4f6fa;
-  --sc-heading-rule: #262933;
-  --sc-strong: #ffffff;
-  --sc-em: #c9d1dc;
-  --sc-marker: #6e7681;
-  --sc-quote-bar: #58a6ff;
-  --sc-quote-bg: rgba(88, 166, 255, 0.06);
-  --sc-quote-text: #b6beca;
+${cssVars(palette.markdown.dark)}
   --sc-inline-code-text: ${tint.dark.text};
   --sc-inline-code-bg: ${tint.dark.bg};
   --sc-inline-code-border: ${tint.dark.border};
-  --sc-code-bg: #0d1117;
-  --sc-code-header: #161b22;
-  --sc-code-border: #2b313a;
-  --sc-code-lang: #8b949e;
-  --sc-code-text: #e6edf3;
-  --sc-table-head: #181c24;
-  --sc-table-stripe: rgba(255, 255, 255, 0.025);
-  --sc-tok-keyword: #ff7b72;
-  --sc-tok-string: #a5d6ff;
-  --sc-tok-comment: #8b949e;
-  --sc-tok-number: #79c0ff;
-  --sc-tok-function: #d2a8ff;
-  --sc-tok-type: #ffa657;
-  --sc-tok-property: #7ee787;
-  --sc-tok-operator: #c9d1d9;
-  --sc-tok-diff-add: #7ee787;
-  --sc-tok-diff-add-bg: rgba(46, 160, 67, 0.16);
-  --sc-tok-diff-del: #ffa198;
-  --sc-tok-diff-del-bg: rgba(248, 81, 73, 0.16);
-  --sc-tok-diff-hunk: #79c0ff;
-  --sc-tok-diff-hunk-bg: rgba(56, 139, 253, 0.14);
 }`);
   }
 
@@ -417,23 +579,14 @@ ${S} [data-agent-response-preview] > div > div > div:last-child > div > button {
 }`);
   }
 
-  // 2. Codex neutral surfaces, crisp hairline borders, and tighter radii.
+  // 2. Theme surfaces (Codex monochrome/slate or Claude warm parchment/charcoal),
+  // crisp hairline borders, and tighter radii.
   // Buzz's --bg-panel, --bg-float, --border-primary, and --text-primary/secondary/tertiary
   // already alias these canonical tokens in tokens.css.
   if (prefs.codexSurfaces) {
     parts.push(`
 ${LIGHT} {
-  --bg-app: #f4f5f7;
-  --surface-base: #f4f5f7;
-  --surface-panel: #ffffff;
-  --surface-composer: #ffffff;
-  --surface-popover: #ffffff;
-  --surface-inset: #f6f8fa;
-  --border-standard: #e4e7ec;
-  --border-prominent: #cfd5df;
-  --text-standard: #111318;
-  --text-subtle: #4b5563;
-  --text-metadata: #6b7280;
+${cssVars(palette.surfaces.light)}
   --corner-panel: 0.75rem;
   --corner-container: 0.75rem;
   --corner-control: 0.5rem;
@@ -442,17 +595,7 @@ ${LIGHT} {
   --radius-card: 0.75rem;
 }
 ${DARK} {
-  --bg-app: #0d0e11;
-  --surface-base: #0d0e11;
-  --surface-panel: #141519;
-  --surface-composer: #1a1c22;
-  --surface-popover: #1b1d24;
-  --surface-inset: #101216;
-  --border-standard: #262933;
-  --border-prominent: #363a47;
-  --text-standard: #eceef2;
-  --text-subtle: #a1a7b3;
-  --text-metadata: #7b8290;
+${cssVars(palette.surfaces.dark)}
 }`);
   }
 
@@ -850,19 +993,28 @@ export function applyThemeToDocument(doc, prefs) {
   doc.documentElement.setAttribute(ROOT_ATTR, "on");
 }
 
-const TOGGLES = [
-  { key: "disableRowHover", label: "Disable message row hover color", description: "Keep message rows steady when the pointer moves over them." },
-  { key: "hideTopBar", label: "Hide top bar & dock usage rings in left rail", description: "Give the main conversation full vertical height and stack plan usage rings at bottom-left (⌘K opens Search)." },
-  { key: "flushComposer", label: "Composer flush with bottom edge", description: "Remove the gap and rounded corners under the composer for a little more vertical space." },
-  { key: "cleanThinking", label: "Borderless agent thinking state", description: "Remove the border and pill fill on agent thinking and activity previews." },
-  { key: "codexSurfaces", label: "Codex surfaces & crisp corners", description: "Neutral monochrome/slate surfaces, 1px hairline borders, and tighter radii." },
-  { key: "coloredMarkdown", label: "Codex colored markdown", description: "Blue links, stronger headings, accented blockquotes, tinted inline code, and striped tables." },
-  { key: "slackRhythm", label: "Slack message rhythm", description: "Tighter paragraph and list spacing with bolder author names." },
-  { key: "syntaxHighlight", label: "Syntax-highlighted code blocks", description: "Codex syntax colors and language headers for fenced code blocks." },
+const PALETTE_CHOICES = [
+  ["codex", "Codex"],
+  ["claude", "Claude"],
 ];
+
+function togglesForPalette(paletteKey) {
+  const palette = PALETTES[paletteKey] ?? PALETTES.codex;
+  return [
+    { key: "disableRowHover", label: "Disable message row hover color", description: "Keep message rows steady when the pointer moves over them." },
+    { key: "hideTopBar", label: "Hide top bar & dock usage rings in left rail", description: "Give the main conversation full vertical height and stack plan usage rings at bottom-left (⌘K opens Search)." },
+    { key: "flushComposer", label: "Composer flush with bottom edge", description: "Remove the gap and rounded corners under the composer for a little more vertical space." },
+    { key: "cleanThinking", label: "Borderless agent thinking state", description: "Remove the border and pill fill on agent thinking and activity previews." },
+    { key: "codexSurfaces", label: `${palette.label} surfaces & crisp corners`, description: palette.surfacesDesc },
+    { key: "coloredMarkdown", label: `${palette.label} colored markdown`, description: palette.markdownDesc },
+    { key: "slackRhythm", label: "Slack message rhythm", description: "Tighter paragraph and list spacing with bolder author names." },
+    { key: "syntaxHighlight", label: "Syntax-highlighted code blocks", description: palette.syntaxDesc },
+  ];
+}
 
 const TINT_CHOICES = [
   ["coral", "Coral"],
+  ["clay", "Clay"],
   ["blue", "Blue"],
   ["green", "Green"],
   ["teal", "Teal"],
@@ -893,9 +1045,9 @@ const FONT_CHOICES = [
   ["mono", "JetBrains Mono"],
 ];
 
-const PREVIEW_CODE = `// Tokenized Codex-style code block
+const PREVIEW_CODE = `// Tokenized code block
 export async function applyTheme(mode: "light" | "dark") {
-  const palette = mode === "dark" ? "#0d1117" : "#f6f8fa";
+  const palette = mode === "dark" ? "#262624" : "#faf9f5";
   return { ready: true, palette, version: 1 };
 }`;
 
@@ -1061,8 +1213,30 @@ export function components(React, store, ui) {
           checked: prefs.enabled,
           onChange: (enabled) => store.update({ enabled }),
         }),
+        h(ChoiceRow, {
+          label: "Theme palette",
+          choices: PALETTE_CHOICES,
+          selected: prefs.palette,
+          disabled,
+          onSelect: (palette) => store.update({ palette }),
+          renderLabel: (value, label) => h(
+            React.Fragment,
+            null,
+            h("span", {
+              "aria-hidden": true,
+              style: {
+                width: 10,
+                height: 10,
+                borderRadius: "50%",
+                background: PALETTES[value].swatch.accent,
+                boxShadow: `0 0 0 2px ${PALETTES[value].swatch.surface}`,
+              },
+            }),
+            label,
+          ),
+        }),
         h("div", { style: { height: 1, background: "var(--border-standard)", marginBlock: "var(--space-1)" } }),
-        TOGGLES.map((item) => h(ToggleRow, {
+        togglesForPalette(prefs.palette).map((item) => h(ToggleRow, {
           key: item.key,
           label: item.label,
           description: item.description,

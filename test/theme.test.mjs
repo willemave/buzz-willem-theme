@@ -113,6 +113,20 @@ test("buildThemeCss respects master switch, scoped modes, own-bubbles, and toggl
   assert.match(buildThemeCss({ ...DEFAULT_PREFS, uiFont: "avenir" }), /--font-sans: "Avenir Next"/);
   assert.equal(normalizePrefs({ uiFont: "comic-sans" }).uiFont, "default");
 
+  const claude = buildThemeCss({ ...DEFAULT_PREFS, palette: "claude" });
+  assert.match(claude, /--surface-panel: #faf9f5/);
+  assert.match(claude, /--surface-panel: #262624/);
+  assert.match(claude, /--sc-link: #b34e2c/);
+  assert.match(claude, /--sc-link: #e07a58/);
+  assert.match(claude, /--sc-tok-keyword: #b34e2c/);
+  assert.match(claude, /--sc-tok-keyword: #e07a58/);
+  assert.equal(normalizePrefs({ palette: "claude" }).palette, "claude");
+  assert.equal(normalizePrefs({ palette: "unknown" }).palette, "codex");
+
+  const clayInline = buildThemeCss({ ...DEFAULT_PREFS, inlineCodeTint: "clay" });
+  assert.match(clayInline, /--sc-inline-code-text: #b34e2c/);
+  assert.match(clayInline, /--sc-inline-code-text: #e07a58/);
+
   const noCode = buildThemeCss({ ...DEFAULT_PREFS, coloredMarkdown: false, syntaxHighlight: false });
   assert.doesNotMatch(noCode, /--sc-tok-keyword/);
   assert.doesNotMatch(noCode, /\[data-sc-code\]/);

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   DEFAULT_PREFS,
+  LEGACY_STORAGE_KEY,
   STORAGE_KEY,
   ThemeStore,
   apply,
@@ -121,6 +122,10 @@ test("ThemeStore persists safely and guards prototype keys", () => {
   assert.deepEqual(store.snapshot(), DEFAULT_PREFS);
   unsub();
 
+  const legacyData = new Map([[LEGACY_STORAGE_KEY, JSON.stringify({ inlineCodeTint: "teal" })]]);
+  const legacyStorage = { getItem: (k) => legacyData.get(k) ?? null, setItem: (k, v) => legacyData.set(k, v) };
+  assert.equal(new ThemeStore(legacyStorage).snapshot().inlineCodeTint, "teal");
+
   storage.setItem(STORAGE_KEY, "{broken json");
   assert.deepEqual(new ThemeStore(storage).snapshot(), DEFAULT_PREFS);
   assert.equal(normalizePrefs({ inlineCodeTint: "toString" }).inlineCodeTint, "coral");
@@ -232,7 +237,7 @@ test("apply manages dynamic code-block registration and cleans up even when star
     // Started disabled: no style injected, no code-block renderer hijacking Buzz.
     assert.equal(cards.length, 1);
     assert.equal(cards[0].group, "Plugins");
-    assert.equal(env.attrs.has("data-sc-theme"), false);
+    assert.equal(env.attrs.has("data-willem-theme"), false);
     assert.equal(env.style, null);
     assert.equal(activeCodeBlocks.size, 0);
 
@@ -243,7 +248,7 @@ test("apply manages dynamic code-block registration and cleans up even when star
 
     const enableRow = tree.children[1].children[0];
     enableRow.props.onChange(true);
-    assert.equal(env.attrs.get("data-sc-theme"), "on");
+    assert.equal(env.attrs.get("data-willem-theme"), "on");
     assert.ok(env.style && env.style.textContent.includes("--sc-link:"));
     assert.equal(activeCodeBlocks.size, 1);
 
@@ -256,7 +261,7 @@ test("apply manages dynamic code-block registration and cleans up even when star
 
     // Unloading plugin cleans up style, attribute, and code-block renderer (no leak!).
     for (const stop of cleanups) stop?.();
-    assert.equal(env.attrs.has("data-sc-theme"), false);
+    assert.equal(env.attrs.has("data-willem-theme"), false);
     assert.equal(env.style, null);
     assert.equal(activeCodeBlocks.size, 0);
   } finally {

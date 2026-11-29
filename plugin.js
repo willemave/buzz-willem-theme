@@ -6,9 +6,11 @@
 
 export const inject = ["react", "settingsCards", "conversation"];
 
-export const STORAGE_KEY = "buzz-slack-codex-theme.v1";
-const STYLE_ID = "buzz-slack-codex-theme-style";
-const ROOT_ATTR = "data-sc-theme";
+export const STORAGE_KEY = "buzz-willem-theme.v1";
+// Settings saved before the plugin id changed from buzz-slack-codex-theme.
+export const LEGACY_STORAGE_KEY = "buzz-slack-codex-theme.v1";
+const STYLE_ID = "buzz-willem-theme-style";
+const ROOT_ATTR = "data-willem-theme";
 
 export const DEFAULT_PREFS = Object.freeze({
   enabled: true,
@@ -112,7 +114,7 @@ export class ThemeStore {
   }
   load() {
     try {
-      const saved = this.storage?.getItem?.(STORAGE_KEY);
+      const saved = this.storage?.getItem?.(STORAGE_KEY) ?? this.storage?.getItem?.(LEGACY_STORAGE_KEY);
       return saved ? normalizePrefs(JSON.parse(saved)) : DEFAULT_PREFS;
     } catch {
       return DEFAULT_PREFS;

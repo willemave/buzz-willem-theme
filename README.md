@@ -25,4 +25,4 @@ All controls live under **Settings → Plugins → Willem's Theme** and apply im
 2. Enter this repository URL and branch `main`, then select **Install plugin**.
 3. Open **Settings → Plugins → Willem's Theme** to adjust any toggle live.
 
-The manifest id stays `buzz-slack-codex-theme`, so existing installs and saved settings keep working.
+The plugin id is `buzz-willem-theme`. It replaces the earlier `buzz-slack-codex-theme` install, and it reads settings saved by that install the first time it loads.

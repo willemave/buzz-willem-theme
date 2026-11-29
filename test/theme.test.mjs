@@ -132,6 +132,16 @@ test("buildThemeCss respects master switch, scoped modes, own-bubbles, and toggl
   assert.equal(normalizePrefs({ sidebarFontSize: "99", messageFontSize: "toString", composerFontSize: "14", codeFontSize: "11" }).composerFontSize, "14");
   assert.equal(normalizePrefs({ sidebarFontSize: "99", messageFontSize: "toString", composerFontSize: "14", codeFontSize: "11" }).codeFontSize, "11");
 
+  assert.doesNotMatch(full, /--type-weight-normal:/);
+  const heavier = buildThemeCss({ ...DEFAULT_PREFS, fontWeight: 550 });
+  assert.match(heavier, /--type-weight-normal: 550;/);
+  assert.match(heavier, /--type-weight-medium: 650;/);
+  assert.match(heavier, /--sc-bold-weight: 750;/);
+  assert.equal(normalizePrefs({ fontWeight: 200 }).fontWeight, 300);
+  assert.equal(normalizePrefs({ fontWeight: 900 }).fontWeight, 600);
+  assert.equal(normalizePrefs({ fontWeight: 430 }).fontWeight, 450);
+  assert.equal(normalizePrefs({ fontWeight: "bold" }).fontWeight, 400);
+
   const claude = buildThemeCss({ ...DEFAULT_PREFS, palette: "claude" });
   assert.match(claude, /--bg-app: #262626/);
   assert.match(claude, /--surface-panel: #191919/);

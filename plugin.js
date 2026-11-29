@@ -26,6 +26,7 @@ export const DEFAULT_PREFS = Object.freeze({
   slackRhythm: true,
   syntaxHighlight: true,
   uiFont: "default", // a key of UI_FONTS
+  fontWeight: 400, // 300..600 in steps of 50 (400 = Buzz default)
   sidebarFontSize: "default", // a key of COMPACT_FONT_SIZES
   messageFontSize: "default", // a key of PROSE_FONT_SIZES
   composerFontSize: "default", // a key of PROSE_FONT_SIZES
@@ -360,6 +361,26 @@ const SUPPORTED_LANGUAGES = new Set([
   "diff", "patch", "md", "markdown", "txt", "text", "plaintext",
 ]);
 
+const FONT_WEIGHT_MIN = 300;
+const FONT_WEIGHT_MAX = 600;
+const FONT_WEIGHT_STEP = 50;
+const FONT_WEIGHT_LABELS = Object.freeze({
+  300: "Light",
+  350: "Book",
+  400: "Regular",
+  450: "Regular+",
+  500: "Medium",
+  550: "Medium+",
+  600: "Semibold",
+});
+
+function normalizeFontWeight(raw) {
+  const n = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(n)) return DEFAULT_PREFS.fontWeight;
+  const clamped = Math.min(FONT_WEIGHT_MAX, Math.max(FONT_WEIGHT_MIN, n));
+  return Math.round(clamped / FONT_WEIGHT_STEP) * FONT_WEIGHT_STEP;
+}
+
 export function matchesCodeLanguage(language) {
   if (typeof language !== "string") return false;
   return SUPPORTED_LANGUAGES.has(language.trim().toLowerCase());
@@ -385,6 +406,7 @@ export function normalizePrefs(raw) {
     slackRhythm: bool("slackRhythm"),
     syntaxHighlight: bool("syntaxHighlight"),
     uiFont: choice("uiFont", UI_FONTS),
+    fontWeight: normalizeFontWeight(src.fontWeight),
     sidebarFontSize: choice("sidebarFontSize", COMPACT_FONT_SIZES),
     messageFontSize: choice("messageFontSize", PROSE_FONT_SIZES),
     composerFontSize: choice("composerFontSize", PROSE_FONT_SIZES),
@@ -646,14 +668,14 @@ ${MSG_PLAIN} a[href]:hover {
 ${MSG_PLAIN} strong,
 ${MSG_PLAIN} b {
   color: var(--sc-strong);
-  font-weight: 600;
+  font-weight: var(--sc-bold-weight, 600);
 }
 ${MSG_PLAIN} em {
   color: var(--sc-em);
 }
 ${MSG_PLAIN} :where(h1, h2, h3, h4, h5, h6) {
   color: var(--sc-heading);
-  font-weight: 600;
+  font-weight: var(--sc-bold-weight, 600);
   letter-spacing: -0.012em;
 }
 ${MSG} h1 {
@@ -727,7 +749,7 @@ ${MSG_RHYTHM} li + li { margin-top: 3px; }
 ${MSG} :where(ul, ol) { padding-left: 20px; }
 ${S} [data-copy-author] strong,
 ${S} [data-message-author] {
-  font-weight: 600;
+  font-weight: var(--sc-bold-weight, 600);
 }`);
   }
 
@@ -764,7 +786,31 @@ ${S} [data-message-author] {
 [data-sc-diff="meta"] { color: var(--sc-tok-comment); font-weight: 500; }`);
   }
 
-  // 6. Per-area font sizes (left sidebar, message area, composer, and code).
+  // 6. Font weight & per-area font sizes (left sidebar, message area, composer, and code).
+  if (prefs.fontWeight !== DEFAULT_PREFS.fontWeight) {
+    const base = normalizeFontWeight(prefs.fontWeight);
+    const medium = Math.min(700, base + 100);
+    const bold = Math.min(800, base + 200);
+    parts.push(`
+${S} {
+  --type-weight-normal: ${base};
+  --type-weight-regular: ${base};
+  --type-weight-medium: ${medium};
+  --type-weight-semibold: ${medium};
+  --font-weight-semibold: ${medium};
+  --text-body--font-weight: ${base};
+  --text-body-sm--font-weight: ${base};
+  --text-message--font-weight: ${base};
+  --text-caption--font-weight: ${base};
+  --text-label--font-weight: ${medium};
+  --text-label-sm--font-weight: ${medium};
+  --sc-bold-weight: ${bold};
+}
+${S} body {
+  font-weight: ${base};
+}`);
+  }
+
   const sidebarSize = COMPACT_FONT_SIZES[prefs.sidebarFontSize];
   if (sidebarSize) {
     const captionSize = Math.max(10, sidebarSize - 2);
@@ -1288,6 +1334,54 @@ export function components(React, store, ui) {
     );
   }
 
+  function WeightSliderRow({ value, disabled, onChange }) {
+    const label = FONT_WEIGHT_LABELS[value] ?? String(value);
+    const readout = value === DEFAULT_PREFS.fontWeight ? `${label} · ${value} (Default)` : `${label} · ${value}`;
+    return h(
+      "div",
+      {
+        style: {
+          display: "grid",
+          gap: "var(--space-1)",
+          paddingTop: "var(--space-2)",
+          marginTop: "var(--space-1)",
+          borderTop: "1px solid var(--border-standard)",
+          opacity: disabled ? 0.5 : 1,
+        },
+      },
+      h(
+        "div",
+        { style: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "var(--space-3)" } },
+        h("span", { style: { fontSize: 13, fontWeight: 500, color: "var(--text-standard)" } }, "Font weight"),
+        h("span", { style: { fontSize: 12, fontWeight: value, color: "var(--text-subtle)", fontVariantNumeric: "tabular-nums" } }, readout),
+      ),
+      h("input", {
+        type: "range",
+        min: FONT_WEIGHT_MIN,
+        max: FONT_WEIGHT_MAX,
+        step: FONT_WEIGHT_STEP,
+        value,
+        disabled,
+        "aria-label": "Font weight",
+        "aria-valuetext": readout,
+        onChange: (event) => onChange(Number(event.target.value)),
+        style: {
+          width: "100%",
+          margin: "2px 0",
+          cursor: disabled ? "default" : "pointer",
+          accentColor: "var(--sc-link, var(--affordance-prominent))",
+        },
+      }),
+      h(
+        "div",
+        { style: { display: "flex", justifyContent: "space-between", fontSize: 11, color: "var(--text-metadata)" } },
+        h("span", { style: { fontWeight: 300 } }, "Light"),
+        h("span", { style: { fontWeight: 400 } }, "Regular"),
+        h("span", { style: { fontWeight: 600 } }, "Bold"),
+      ),
+    );
+  }
+
   function SettingsCard() {
     const prefs = React.useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
     const Button = ui?.Button;
@@ -1344,6 +1438,11 @@ export function components(React, store, ui) {
           disabled,
           onSelect: (uiFont) => store.update({ uiFont }),
           renderLabel: (value, label) => h("span", { style: { fontFamily: UI_FONTS[value] } }, label),
+        }),
+        h(WeightSliderRow, {
+          value: prefs.fontWeight,
+          disabled,
+          onChange: (fontWeight) => store.update({ fontWeight }),
         }),
         FONT_SIZE_ROWS.map((row) => h(ChoiceRow, {
           key: row.key,

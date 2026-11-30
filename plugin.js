@@ -13,6 +13,7 @@ const STYLE_ID = "buzz-willem-theme-style";
 const ROOT_ATTR = "data-willem-theme";
 const FOLLOW_UP_BEHAVIOR_KEY = "buzz-follow-up-behavior.v1";
 const SEND_WITH_MOD_ENTER_KEY = "buzz-send-with-mod-enter.v1";
+const COMPOSER_FORM_SELECTOR = "form[data-message-composer], form[data-composer-surface]:not(.buzz-composer)";
 const PENDING_MENTION_RESTORE_MS = 1500;
 
 export const DEFAULT_PREFS = Object.freeze({
@@ -1133,7 +1134,9 @@ function isSelectionInsideList(doc, editor) {
 export function observeComposerSendKeys(doc, options = {}) {
   if (!doc?.addEventListener || !doc?.removeEventListener) return () => {};
   const storage = options.storage === undefined ? defaultStorage() : options.storage;
-  const apple = isApplePlatform(options.platform ?? globalThis.navigator?.platform ?? "");
+  const apple = isApplePlatform(
+    options.platform ?? globalThis.navigator?.platform ?? globalThis.navigator?.userAgent ?? "",
+  );
   let activeOverride = null;
 
   const restoreFollowUp = () => {
@@ -1192,7 +1195,7 @@ export function observeComposerSendKeys(doc, options = {}) {
     if (event.isComposing || event.keyCode === 229) return;
 
     const target = closestElement(event.target);
-    const form = target?.closest?.("form[data-message-composer]");
+    const form = target?.closest?.(COMPOSER_FORM_SELECTOR);
     if (!form || form.hasAttribute?.("data-editing")) return;
 
     const editor = target.closest?.('[contenteditable="true"], [role="textbox"], textarea');

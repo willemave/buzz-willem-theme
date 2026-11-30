@@ -342,6 +342,7 @@ function makeComposerEnv({
   activeDescendant = false,
   pendingMention = false,
   inList = false,
+  formSelector = "data-composer-surface",
   initialStorage = {},
 } = {}) {
   const listeners = [];
@@ -360,7 +361,8 @@ function makeComposerEnv({
     contains: (node) => node === editor || (inList && node === listItem),
     closest: (sel) => {
       if (sel.includes("[contenteditable=\"true\"]")) return editor;
-      if (sel === "form[data-message-composer]") return form;
+      if (formSelector === "data-message-composer" && sel.includes("form[data-message-composer]")) return form;
+      if (formSelector === "data-composer-surface" && sel.includes("form[data-composer-surface]:not(.buzz-composer)")) return form;
       return null;
     },
   };
@@ -442,12 +444,19 @@ test("observeComposerSendKeys: Cmd+Enter queues, Shift+Enter inserts newline, En
   assert.equal(env.listeners.length, 0);
 
   // Unset follow-up key is removed again after Cmd+Enter (never leaks into localStorage).
-  const unset = makeComposerEnv();
+  const unset = makeComposerEnv({ formSelector: "data-message-composer" });
   const stopUnset = observeComposerSendKeys(unset.doc, { storage: unset.storage, platform: "MacIntel" });
   unset.press({ metaKey: true });
   assert.deepEqual(unset.submissions, ["queue"]);
   assert.equal(unset.data.has("buzz-follow-up-behavior.v1"), false);
   stopUnset();
+
+  // Generic .buzz-composer forms are ignored.
+  const generic = makeComposerEnv({ formSelector: "buzz-composer" });
+  const stopGeneric = observeComposerSendKeys(generic.doc, { storage: generic.storage, platform: "MacIntel" });
+  assert.equal(generic.press({ metaKey: true }).prevented, false);
+  assert.deepEqual(generic.submissions, []);
+  stopGeneric();
 
   // Non-Apple platform uses Ctrl+Enter instead of Meta+Enter.
   const linux = makeComposerEnv();

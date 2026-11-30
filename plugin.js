@@ -11,6 +11,9 @@ export const STORAGE_KEY = "buzz-willem-theme.v1";
 export const LEGACY_STORAGE_KEY = "buzz-slack-codex-theme.v1";
 const STYLE_ID = "buzz-willem-theme-style";
 const ROOT_ATTR = "data-willem-theme";
+const FOLLOW_UP_BEHAVIOR_KEY = "buzz-follow-up-behavior.v1";
+const SEND_WITH_MOD_ENTER_KEY = "buzz-send-with-mod-enter.v1";
+const PENDING_MENTION_RESTORE_MS = 1500;
 
 export const DEFAULT_PREFS = Object.freeze({
   enabled: true,
@@ -18,6 +21,7 @@ export const DEFAULT_PREFS = Object.freeze({
   disableRowHover: true,
   hideTopBar: true,
   flushComposer: true,
+  cmdEnterQueue: true,
   cleanThinking: true,
   codexSurfaces: true,
   coloredMarkdown: true,
@@ -393,6 +397,7 @@ export function normalizePrefs(raw) {
     disableRowHover: bool("disableRowHover"),
     hideTopBar: bool("hideTopBar"),
     flushComposer: bool("flushComposer"),
+    cmdEnterQueue: bool("cmdEnterQueue"),
     cleanThinking: bool("cleanThinking"),
     codexSurfaces: bool("codexSurfaces"),
     coloredMarkdown: bool("coloredMarkdown"),
@@ -1096,6 +1101,157 @@ function observeDockBottom(doc) {
   };
 }
 
+function isApplePlatform(platform) {
+  return /mac|iphone|ipad|ipod/i.test(String(platform ?? ""));
+}
+
+function closestElement(node) {
+  if (!node) return null;
+  if (typeof node.closest === "function") return node;
+  if (node.parentElement && typeof node.parentElement.closest === "function") {
+    return node.parentElement;
+  }
+  return null;
+}
+
+function submitComposerForm(form) {
+  if (typeof form.requestSubmit === "function") {
+    form.requestSubmit();
+    return;
+  }
+  if (typeof form.dispatchEvent === "function" && typeof globalThis.Event === "function") {
+    form.dispatchEvent(new globalThis.Event("submit", { bubbles: true, cancelable: true }));
+  }
+}
+
+function isSelectionInsideList(doc, editor) {
+  const el = closestElement(doc.getSelection?.()?.anchorNode);
+  const item = el?.closest?.("li");
+  return Boolean(item && editor.contains?.(item));
+}
+
+export function observeComposerSendKeys(doc, options = {}) {
+  if (!doc?.addEventListener || !doc?.removeEventListener) return () => {};
+  const storage = options.storage === undefined ? defaultStorage() : options.storage;
+  const apple = isApplePlatform(options.platform ?? globalThis.navigator?.platform ?? "");
+  let activeOverride = null;
+
+  const restoreFollowUp = () => {
+    const current = activeOverride;
+    if (!current) return;
+    activeOverride = null;
+    if (current.timer !== null) clearTimeout(current.timer);
+    try {
+      if (current.previous === null) {
+        if (typeof storage?.removeItem === "function") storage.removeItem(FOLLOW_UP_BEHAVIOR_KEY);
+        else storage?.setItem?.(FOLLOW_UP_BEHAVIOR_KEY, "immediate");
+      } else {
+        storage?.setItem?.(FOLLOW_UP_BEHAVIOR_KEY, current.previous);
+      }
+    } catch {}
+  };
+
+  const applyFollowUp = (behavior, deferMs = 0) => {
+    if (!storage?.getItem || !storage?.setItem) return restoreFollowUp;
+    restoreFollowUp();
+    let previous = null;
+    try {
+      previous = storage.getItem(FOLLOW_UP_BEHAVIOR_KEY);
+      storage.setItem(FOLLOW_UP_BEHAVIOR_KEY, behavior);
+    } catch {
+      return () => {};
+    }
+    const record = { previous, timer: null };
+    activeOverride = record;
+    if (deferMs > 0) {
+      record.timer = setTimeout(() => {
+        if (activeOverride === record) restoreFollowUp();
+      }, deferMs);
+    }
+    return () => {
+      if (activeOverride === record) restoreFollowUp();
+    };
+  };
+
+  const submitWithFollowUp = (form, editor, behavior) => {
+    // Pending mention chips resolve asynchronously before Buzz reads followUpBehaviorPreference().
+    const hasPendingMention = Boolean(editor.querySelector?.('[data-loading="true"]'));
+    const release = applyFollowUp(behavior, hasPendingMention ? PENDING_MENTION_RESTORE_MS : 0);
+    try {
+      submitComposerForm(form);
+    } catch (err) {
+      release();
+      throw err;
+    } finally {
+      if (!hasPendingMention) release();
+    }
+  };
+
+  const onKeyDown = (event) => {
+    if (!event || event.key !== "Enter" || event.defaultPrevented) return;
+    if (event.isComposing || event.keyCode === 229) return;
+
+    const target = closestElement(event.target);
+    const form = target?.closest?.("form[data-message-composer]");
+    if (!form || form.hasAttribute?.("data-editing")) return;
+
+    const editor = target.closest?.('[contenteditable="true"], [role="textbox"], textarea');
+    if (!editor || !form.contains?.(editor)) return;
+    if (
+      editor.hasAttribute?.("aria-activedescendant") ||
+      editor.getAttribute?.("aria-haspopup") === "listbox"
+    ) return;
+
+    // Shift+Enter always falls through to the editor to insert a new line.
+    if (event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) return;
+
+    const isModEnter = apple
+      ? event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
+      : event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+
+    if (isModEnter) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat) return;
+      submitWithFollowUp(form, editor, "queue");
+      return;
+    }
+
+    const isPlainEnter = !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey;
+    if (!isPlainEnter) return;
+
+    let sendWithModEnter = false;
+    let currentFollowUp = null;
+    try {
+      sendWithModEnter = storage?.getItem?.(SEND_WITH_MOD_ENTER_KEY) === "on";
+      currentFollowUp = storage?.getItem?.(FOLLOW_UP_BEHAVIOR_KEY) ?? null;
+    } catch {}
+
+    if (sendWithModEnter) {
+      if (isSelectionInsideList(doc, editor)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat) return;
+      submitWithFollowUp(form, editor, "immediate");
+      return;
+    }
+
+    if (event.repeat) return;
+
+    if (currentFollowUp === "queue") {
+      const hasPendingMention = Boolean(editor.querySelector?.('[data-loading="true"]'));
+      const release = applyFollowUp("immediate", hasPendingMention ? PENDING_MENTION_RESTORE_MS : 0);
+      if (!hasPendingMention) queueMicrotask(release);
+    }
+  };
+
+  doc.addEventListener("keydown", onKeyDown, true);
+  return () => {
+    doc.removeEventListener("keydown", onKeyDown, true);
+    restoreFollowUp();
+  };
+}
+
 export function applyThemeToDocument(doc, prefs) {
   if (!doc?.head || !doc?.documentElement) return;
   const css = buildThemeCss(prefs);
@@ -1124,6 +1280,7 @@ function togglesForPalette(paletteKey) {
     { key: "disableRowHover", label: "Disable message row hover color", description: "Keep message rows steady when the pointer moves over them." },
     { key: "hideTopBar", label: "Hide top bar & dock usage rings in left rail", description: "Give the main conversation full vertical height and stack plan usage rings at bottom-left (⌘K opens Search)." },
     { key: "flushComposer", label: "Composer flush with bottom edge", description: "Remove the gap and rounded corners under the composer for a little more vertical space." },
+    { key: "cmdEnterQueue", label: "Enter sends immediately, ⌘Enter queues", description: "In Solo chats, Enter sends immediately, ⌘Enter (Ctrl+Enter) queues until the agent finishes, and Shift+Enter inserts a new line." },
     { key: "cleanThinking", label: "Borderless agent thinking state", description: "Remove the border and pill fill on agent thinking and activity previews." },
     { key: "codexSurfaces", label: `${palette.label} surfaces & crisp corners`, description: palette.surfacesDesc },
     { key: "coloredMarkdown", label: `${palette.label} colored markdown`, description: palette.markdownDesc },
@@ -1575,6 +1732,7 @@ export function apply(ctx) {
     const doc = globalThis.document;
     let codeFork;
     let stopDock;
+    let stopSendKeys;
 
     const sync = () => {
       const prefs = store.snapshot();
@@ -1582,6 +1740,9 @@ export function apply(ctx) {
       const wantDock = prefs.enabled && prefs.hideTopBar;
       if (wantDock && !stopDock) stopDock = observeDockBottom(doc);
       else if (!wantDock && stopDock) { stopDock(); stopDock = undefined; }
+      const wantSendKeys = prefs.enabled && prefs.cmdEnterQueue;
+      if (wantSendKeys && !stopSendKeys) stopSendKeys = observeComposerSendKeys(doc);
+      else if (!wantSendKeys && stopSendKeys) { stopSendKeys(); stopSendKeys = undefined; }
       const wantCode = prefs.enabled && prefs.syntaxHighlight;
       if (wantCode && !codeFork) {
         const register = (target) => target.conversation.registerCodeBlock({
@@ -1605,6 +1766,8 @@ export function apply(ctx) {
       unsubscribe();
       stopDock?.();
       stopDock = undefined;
+      stopSendKeys?.();
+      stopSendKeys = undefined;
       const previous = codeFork;
       codeFork = undefined;
       void previous?.dispose?.();

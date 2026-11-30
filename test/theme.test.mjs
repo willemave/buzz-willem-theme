@@ -16,6 +16,7 @@ import {
   inject,
   matchesCodeLanguage,
   normalizePrefs,
+  observeComposerSendKeys,
   removeThemeFromDocument,
   tokenizeCode,
 } from "../plugin.js";
@@ -333,4 +334,186 @@ test("apply manages dynamic code-block registration and cleans up even when star
   applyThemeToDocument(null, DEFAULT_PREFS);
   removeThemeFromDocument(null);
   assert.equal(typeof components({ createElement: () => null }, new ThemeStore(null)).CodexCodeBlock, "function");
+});
+
+function makeComposerEnv({
+  editing = false,
+  listbox = false,
+  activeDescendant = false,
+  pendingMention = false,
+  inList = false,
+  initialStorage = {},
+} = {}) {
+  const listeners = [];
+  const data = new Map(Object.entries(initialStorage));
+  const storage = {
+    getItem: (k) => (data.has(k) ? data.get(k) : null),
+    setItem: (k, v) => { data.set(k, String(v)); },
+    removeItem: (k) => { data.delete(k); },
+  };
+  const submissions = [];
+  const listItem = inList ? { closest: (sel) => (sel === "li" ? listItem : null) } : null;
+  const editor = {
+    hasAttribute: (name) => (name === "aria-activedescendant" ? activeDescendant : false),
+    getAttribute: (name) => (name === "aria-haspopup" && listbox ? "listbox" : null),
+    querySelector: (sel) => (sel === '[data-loading="true"]' && pendingMention ? {} : null),
+    contains: (node) => node === editor || (inList && node === listItem),
+    closest: (sel) => {
+      if (sel.includes("[contenteditable=\"true\"]")) return editor;
+      if (sel === "form[data-message-composer]") return form;
+      return null;
+    },
+  };
+  const form = {
+    hasAttribute: (name) => (name === "data-editing" ? editing : false),
+    contains: (node) => node === editor,
+    requestSubmit: () => {
+      submissions.push(storage.getItem("buzz-follow-up-behavior.v1") ?? "immediate");
+    },
+  };
+  const doc = {
+    addEventListener: (type, fn, capture) => listeners.push({ type, fn, capture }),
+    removeEventListener: (type, fn, capture) => {
+      const idx = listeners.findIndex((l) => l.type === type && l.fn === fn && l.capture === capture);
+      if (idx >= 0) listeners.splice(idx, 1);
+    },
+    getSelection: () => ({ anchorNode: listItem }),
+  };
+  const press = (props) => {
+    let prevented = false;
+    let stopped = false;
+    const event = {
+      key: "Enter",
+      shiftKey: false,
+      metaKey: false,
+      ctrlKey: false,
+      altKey: false,
+      repeat: false,
+      isComposing: false,
+      keyCode: 13,
+      defaultPrevented: false,
+      target: editor,
+      preventDefault() { prevented = true; event.defaultPrevented = true; },
+      stopPropagation() { stopped = true; },
+      ...props,
+    };
+    for (const listener of [...listeners]) {
+      if (listener.type === "keydown") listener.fn(event);
+    }
+    return { prevented, stopped, event };
+  };
+  return { doc, storage, data, form, editor, submissions, listeners, press };
+}
+
+test("observeComposerSendKeys: Cmd+Enter queues, Shift+Enter inserts newline, Enter sends immediately", async () => {
+  // Default macOS setup with Buzz follow_up_behavior = immediate.
+  const env = makeComposerEnv({ initialStorage: { "buzz-follow-up-behavior.v1": "immediate" } });
+  const stop = observeComposerSendKeys(env.doc, { storage: env.storage, platform: "MacIntel" });
+
+  try {
+    // Shift+Enter: passes through untouched for newline insertion.
+    const shift = env.press({ shiftKey: true });
+    assert.equal(shift.prevented, false);
+    assert.equal(shift.stopped, false);
+    assert.deepEqual(env.submissions, []);
+
+    // Plain Enter: passes through untouched to Buzz's native immediate send.
+    const plain = env.press({});
+    assert.equal(plain.prevented, false);
+    assert.equal(plain.stopped, false);
+    assert.deepEqual(env.submissions, []);
+    assert.equal(env.storage.getItem("buzz-follow-up-behavior.v1"), "immediate");
+
+    // Cmd+Enter: submits with follow-up behavior temporarily set to "queue", then restores "immediate".
+    const mod = env.press({ metaKey: true });
+    assert.equal(mod.prevented, true);
+    assert.equal(mod.stopped, true);
+    assert.deepEqual(env.submissions, ["queue"]);
+    assert.equal(env.storage.getItem("buzz-follow-up-behavior.v1"), "immediate");
+
+    // Held Cmd+Enter repeat does not double-submit.
+    const repeat = env.press({ metaKey: true, repeat: true });
+    assert.equal(repeat.prevented, true);
+    assert.equal(repeat.stopped, true);
+    assert.deepEqual(env.submissions, ["queue"]);
+  } finally {
+    stop();
+  }
+  assert.equal(env.listeners.length, 0);
+
+  // Unset follow-up key is removed again after Cmd+Enter (never leaks into localStorage).
+  const unset = makeComposerEnv();
+  const stopUnset = observeComposerSendKeys(unset.doc, { storage: unset.storage, platform: "MacIntel" });
+  unset.press({ metaKey: true });
+  assert.deepEqual(unset.submissions, ["queue"]);
+  assert.equal(unset.data.has("buzz-follow-up-behavior.v1"), false);
+  stopUnset();
+
+  // Non-Apple platform uses Ctrl+Enter instead of Meta+Enter.
+  const linux = makeComposerEnv();
+  const stopLinux = observeComposerSendKeys(linux.doc, { storage: linux.storage, platform: "Linux x86_64" });
+  assert.equal(linux.press({ metaKey: true }).prevented, false);
+  assert.equal(linux.press({ ctrlKey: true }).prevented, true);
+  assert.deepEqual(linux.submissions, ["queue"]);
+  stopLinux();
+
+  // When Buzz itself is configured to "queue", plain Enter still overrides to "immediate" for that turn and restores "queue".
+  const queuedDefault = makeComposerEnv({ initialStorage: { "buzz-follow-up-behavior.v1": "queue" } });
+  const stopQueued = observeComposerSendKeys(queuedDefault.doc, { storage: queuedDefault.storage, platform: "MacIntel" });
+  queuedDefault.press({});
+  assert.equal(queuedDefault.storage.getItem("buzz-follow-up-behavior.v1"), "immediate");
+  await Promise.resolve();
+  assert.equal(queuedDefault.storage.getItem("buzz-follow-up-behavior.v1"), "queue");
+  stopQueued();
+
+  // When Buzz's send-with-mod-enter is on, plain Enter sends immediately (except in lists) and Cmd+Enter queues.
+  const modPref = makeComposerEnv({ initialStorage: { "buzz-send-with-mod-enter.v1": "on" } });
+  const stopModPref = observeComposerSendKeys(modPref.doc, { storage: modPref.storage, platform: "MacIntel" });
+  assert.equal(modPref.press({}).prevented, true);
+  assert.equal(modPref.press({ metaKey: true }).prevented, true);
+  assert.deepEqual(modPref.submissions, ["immediate", "queue"]);
+  stopModPref();
+
+  const inList = makeComposerEnv({ inList: true, initialStorage: { "buzz-send-with-mod-enter.v1": "on" } });
+  const stopInList = observeComposerSendKeys(inList.doc, { storage: inList.storage, platform: "MacIntel" });
+  assert.equal(inList.press({}).prevented, false);
+  assert.deepEqual(inList.submissions, []);
+  stopInList();
+});
+
+test("observeComposerSendKeys ignores edits, open completion menus, IME composition, and cleans up pending mention override", () => {
+  const editing = makeComposerEnv({ editing: true });
+  const stopEdit = observeComposerSendKeys(editing.doc, { storage: editing.storage, platform: "MacIntel" });
+  assert.equal(editing.press({ metaKey: true }).prevented, false);
+  assert.deepEqual(editing.submissions, []);
+  stopEdit();
+
+  const listbox = makeComposerEnv({ listbox: true });
+  const stopList = observeComposerSendKeys(listbox.doc, { storage: listbox.storage, platform: "MacIntel" });
+  assert.equal(listbox.press({ metaKey: true }).prevented, false);
+  assert.deepEqual(listbox.submissions, []);
+  stopList();
+
+  const activeDesc = makeComposerEnv({ activeDescendant: true });
+  const stopActive = observeComposerSendKeys(activeDesc.doc, { storage: activeDesc.storage, platform: "MacIntel" });
+  assert.equal(activeDesc.press({ metaKey: true }).prevented, false);
+  stopActive();
+
+  const composing = makeComposerEnv();
+  const stopComp = observeComposerSendKeys(composing.doc, { storage: composing.storage, platform: "MacIntel" });
+  assert.equal(composing.press({ metaKey: true, isComposing: true }).prevented, false);
+  assert.equal(composing.press({ metaKey: true, keyCode: 229 }).prevented, false);
+  stopComp();
+
+  // Pending mention defers restoration briefly, and teardown restores immediately.
+  const pending = makeComposerEnv({
+    pendingMention: true,
+    initialStorage: { "buzz-follow-up-behavior.v1": "immediate" },
+  });
+  const stopPending = observeComposerSendKeys(pending.doc, { storage: pending.storage, platform: "MacIntel" });
+  pending.press({ metaKey: true });
+  assert.deepEqual(pending.submissions, ["queue"]);
+  assert.equal(pending.storage.getItem("buzz-follow-up-behavior.v1"), "queue");
+  stopPending();
+  assert.equal(pending.storage.getItem("buzz-follow-up-behavior.v1"), "immediate");
 });

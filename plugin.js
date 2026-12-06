@@ -8,12 +8,19 @@ export const inject = ["react", "settingsCards", "conversation"];
 
 export const STORAGE_KEY = "buzz-willem-theme.v1";
 // Settings saved before the plugin id changed from buzz-slack-codex-theme.
-export const LEGACY_STORAGE_KEY = "buzz-slack-codex-theme.v1";
+export const LEGACY_STORAGE_KEYS = Object.freeze(["buzz-slack-codex-theme.v1"]);
+export const LEGACY_STORAGE_KEY = LEGACY_STORAGE_KEYS[0];
 const STYLE_ID = "buzz-willem-theme-style";
 const ROOT_ATTR = "data-willem-theme";
 const FOLLOW_UP_BEHAVIOR_KEY = "buzz-follow-up-behavior.v1";
 const SEND_WITH_MOD_ENTER_KEY = "buzz-send-with-mod-enter.v1";
 const COMPOSER_FORM_SELECTOR = "form[data-message-composer], form[data-composer-surface]:not(.buzz-composer)";
+const SOLO_COLUMN_SELECTOR = "[data-solo-column]";
+const CARD_ROWS_SELECTOR = "[data-card-rows]";
+const CARD_SCROLLED_ATTR = "data-sc-card-scrolled";
+const DETAILS_TOGGLE_SELECTOR = "[data-clipped] > span > button";
+const DETAILS_EXPAND_SELECTOR = '[data-clipped] > span > button[aria-expanded="false"]';
+const MESSAGE_SCROLLER_SELECTOR = "[data-message-scroller]";
 const PENDING_MENTION_RESTORE_MS = 1500;
 
 export const DEFAULT_PREFS = Object.freeze({
@@ -23,6 +30,8 @@ export const DEFAULT_PREFS = Object.freeze({
   hideTopBar: true,
   flushComposer: true,
   cmdEnterQueue: true,
+  cmdCardScroll: true,
+  autoExpandDetails: true,
   cleanThinking: true,
   codexSurfaces: true,
   coloredMarkdown: true,
@@ -50,6 +59,7 @@ const PALETTES = Object.freeze({
         "--bg-app": "#f4f5f7",
         "--surface-base": "#f4f5f7",
         "--surface-panel": "#ffffff",
+        "--surface-sheet-card": "var(--surface-inset)",
         "--surface-composer": "#ffffff",
         "--surface-popover": "#ffffff",
         "--surface-inset": "#f6f8fa",
@@ -63,6 +73,7 @@ const PALETTES = Object.freeze({
         "--bg-app": "#0d0e11",
         "--surface-base": "#0d0e11",
         "--surface-panel": "#141519",
+        "--surface-sheet-card": "var(--surface-composer)",
         "--surface-composer": "#1a1c22",
         "--surface-popover": "#1b1d24",
         "--surface-inset": "#101216",
@@ -153,6 +164,7 @@ const PALETTES = Object.freeze({
         "--bg-app": "#f5f5f4",
         "--surface-base": "#f5f5f4",
         "--surface-panel": "#ffffff",
+        "--surface-sheet-card": "var(--surface-base)",
         "--surface-composer": "#ffffff",
         "--surface-popover": "#ffffff",
         "--surface-inset": "#f3f3f2",
@@ -166,6 +178,7 @@ const PALETTES = Object.freeze({
         "--bg-app": "#262626",
         "--surface-base": "#262626",
         "--surface-panel": "#191919",
+        "--surface-sheet-card": "var(--surface-inset)",
         "--surface-composer": "#303030",
         "--surface-popover": "#303030",
         "--surface-inset": "#222222",
@@ -399,6 +412,8 @@ export function normalizePrefs(raw) {
     hideTopBar: bool("hideTopBar"),
     flushComposer: bool("flushComposer"),
     cmdEnterQueue: bool("cmdEnterQueue"),
+    cmdCardScroll: bool("cmdCardScroll"),
+    autoExpandDetails: bool("autoExpandDetails"),
     cleanThinking: bool("cleanThinking"),
     codexSurfaces: bool("codexSurfaces"),
     coloredMarkdown: bool("coloredMarkdown"),
@@ -432,7 +447,14 @@ export class ThemeStore {
   }
   load() {
     try {
-      const saved = this.storage?.getItem?.(STORAGE_KEY) ?? this.storage?.getItem?.(LEGACY_STORAGE_KEY);
+      let saved = null;
+      for (const key of [STORAGE_KEY, ...LEGACY_STORAGE_KEYS]) {
+        const value = this.storage?.getItem?.(key);
+        if (value != null) {
+          saved = value;
+          break;
+        }
+      }
       return saved ? normalizePrefs(JSON.parse(saved)) : DEFAULT_PREFS;
     } catch {
       return DEFAULT_PREFS;
@@ -531,8 +553,11 @@ ${S} [data-highlight-surface]:not([data-thread-open]) {
 }`);
   }
 
-  // 1b. Hide top bar so the main workspace fills full vertical height edge-to-edge,
-  // and dock the coding-plan usage rings vertically at the bottom of the left rail.
+  // 1b. Hide top bar so the main workspace fills full vertical height edge-to-edge.
+  // Legacy Buzz (<= 1.0.12) keeps .shell-side-dock and stacks plan usage rings at
+  // bottom-left; floating-sidebar Buzz (1.0.13+) moves CommunityPicker and
+  // ProfileButton into .shell-actions-fixed, so dock that compact strip beside
+  // the macOS traffic lights above the sidebar cards and preserve sidebar edge gaps.
   if (prefs.hideTopBar) {
     parts.push(`
 ${S} .shell-header {
@@ -549,12 +574,6 @@ ${S} .shell-header {
   pointer-events: none;
   z-index: 40;
 }
-${S} .shell-header.shell-header-mac {
-  right: auto;
-  width: 74px;
-  height: 32px !important;
-  pointer-events: auto;
-}
 ${S} .shell-header .shell-history,
 ${S} .shell-header .shell-menu-search > .buzz-button {
   display: none !important;
@@ -566,22 +585,33 @@ ${S} .shell-header .shell-actions-fixed > * {
 ${S} .shell-body {
   padding: 0 !important;
 }
-${S} .shell-body > div > .panel[data-joined] {
+${S} .shell-header #huddle-capsule {
+  position: fixed;
+  top: 8px;
+  right: 12px;
+}
+${S} .shell-background:has(.shell-side-dock) .shell-header.shell-header-mac {
+  right: auto;
+  width: 74px;
+  height: 32px !important;
+  pointer-events: auto;
+}
+${S} .shell-background:has(.shell-side-dock) .shell-body > div > .panel[data-joined] {
   border: 0 !important;
   border-left: 1px solid var(--border-standard) !important;
   border-radius: 0 !important;
   box-shadow: none !important;
 }
-${S} .shell-background:has(.shell-header-mac) .shell-side-dock {
+${S} .shell-background:has(.shell-side-dock):has(.shell-header-mac) .shell-side-dock {
   padding-top: 38px;
 }
-${S} .shell-background:has(.shell-header-mac):has(#shell-navigation:not([data-sidebar-open])) .shell-side-dock {
+${S} .shell-background:has(.shell-side-dock):has(.shell-header-mac):has(#shell-navigation:not([data-sidebar-open])) .shell-side-dock {
   min-width: 74px;
 }
-${S} .shell-background:has([role="group"][aria-label="Coding plan usage"]) .shell-community-switcher {
+${S} .shell-background:has(.shell-side-dock):has([role="group"][aria-label="Coding plan usage"]) .shell-community-switcher {
   margin-top: 94px;
 }
-${S} .shell-header [role="group"][aria-label="Coding plan usage"] {
+${S} .shell-background:has(.shell-side-dock) .shell-header [role="group"][aria-label="Coding plan usage"] {
   position: fixed !important;
   top: auto !important;
   bottom: var(--sc-dock-bottom, 108px) !important;
@@ -593,22 +623,60 @@ ${S} .shell-header [role="group"][aria-label="Coding plan usage"] {
   gap: 2px !important;
   z-index: 45;
 }
-${S} .shell-background:has(.shell-header-mac):has(#shell-navigation:not([data-sidebar-open])) .shell-header [role="group"][aria-label="Coding plan usage"] {
+${S} .shell-background:has(.shell-side-dock):has(.shell-header-mac):has(#shell-navigation:not([data-sidebar-open])) .shell-header [role="group"][aria-label="Coding plan usage"] {
   left: 23px;
 }
-${S} .shell-header [role="group"][aria-label="Coding plan usage"] [role="region"] {
+${S} .shell-background:has(.shell-side-dock) .shell-header [role="group"][aria-label="Coding plan usage"] [role="region"] {
   top: auto !important;
   bottom: var(--sc-dock-bottom, 108px) !important;
   left: calc(var(--size-control) + 2 * var(--space-1h) + 2px) !important;
   right: auto !important;
 }
-${S} .shell-background:has(.shell-header-mac):has(#shell-navigation:not([data-sidebar-open])) .shell-header [role="group"][aria-label="Coding plan usage"] [role="region"] {
+${S} .shell-background:has(.shell-side-dock):has(.shell-header-mac):has(#shell-navigation:not([data-sidebar-open])) .shell-header [role="group"][aria-label="Coding plan usage"] [role="region"] {
   left: 78px !important;
 }
-${S} .shell-header #huddle-capsule {
+${S} .shell-background:not(:has(.shell-side-dock)) .shell-workspace {
+  border-radius: 0;
+  padding-block-start: 0;
+}
+${S} .shell-background:not(:has(.shell-side-dock)) .shell-header:not([data-integrated-window-controls]) .shell-actions {
   position: fixed;
-  top: 8px;
-  right: 12px;
+  top: 0;
+  left: 0;
+  height: 40px;
+  padding: 0 12px 0 8px;
+  justify-content: flex-start;
+  pointer-events: auto;
+  z-index: 41;
+}
+${S} .shell-background:not(:has(.shell-side-dock)) .shell-header.shell-header-mac .shell-actions {
+  padding-left: 78px;
+}
+${S} .shell-background:not(:has(.shell-side-dock)) .shell-header[data-integrated-window-controls] .shell-actions {
+  position: fixed;
+  top: 0;
+  right: 0;
+  height: 40px;
+  padding: 0 8px;
+  pointer-events: auto;
+  z-index: 41;
+}
+${S} .shell-background:not(:has(.shell-side-dock)) #shell-navigation > .shell-navigation-content > :is(.shell-sidebar, .shell-sidebar-default) {
+  padding-block-start: 44px;
+  padding-inline-start: var(--space-panel-gap);
+  padding-block-end: var(--space-panel-gap);
+}
+${S} .shell-background:not(:has(.shell-side-dock)) .shell-workspace [data-sidebar-cards] {
+  --sidebar-scroll-overhang: 0px;
+  margin-block-start: 0;
+}
+${S} .shell-background:not(:has(.shell-side-dock)):has(#shell-navigation:not([data-sidebar-open])) #main-content {
+  padding-block-start: 44px;
+}
+@media (max-width: 650px) {
+  ${S} .shell-background:not(:has(.shell-side-dock)) #main-content {
+    padding-block-start: 44px;
+  }
 }`);
   }
 
@@ -625,6 +693,26 @@ ${S} [data-agent-response-preview] > div > div > div:last-child:hover {
 ${S} [data-agent-response-preview] > div > div > div:last-child > button,
 ${S} [data-agent-response-preview] > div > div > div:last-child > div > button {
   padding-inline: 0 !important;
+}`);
+  }
+
+  // 1d. Cmd+scroll inside clipped floating-sidebar cards (Buzz 1.0.13+).
+  // Buzz clips sidebar cards with overflow: clip and marks hidden rows inert so
+  // plain wheel events scroll the outer sidebar. Switching to overflow: hidden
+  // while scrolled via Cmd+wheel keeps normal scrolling un-trapped while making
+  // scrollTop work and keeping revealed rows visible in natural flow.
+  if (prefs.cmdCardScroll) {
+    parts.push(`
+${S} ${CARD_ROWS_SELECTOR}[${CARD_SCROLLED_ATTR}]:not([data-resizing]) {
+  overflow: hidden !important;
+}
+${S} ${CARD_ROWS_SELECTOR}[${CARD_SCROLLED_ATTR}]:not([data-resizing]) [data-card-pinned] {
+  position: static !important;
+  inset-block-start: auto !important;
+  inset-inline: auto !important;
+}
+${S} ${CARD_ROWS_SELECTOR}[${CARD_SCROLLED_ATTR}]:not([data-resizing]) [data-card-clipped] {
+  visibility: visible !important;
 }`);
   }
 
@@ -677,7 +765,7 @@ ${MSG_PLAIN} em {
 ${MSG_PLAIN} :where(h1, h2, h3, h4, h5, h6) {
   color: var(--sc-heading);
   font-weight: var(--sc-bold-weight, 600);
-  letter-spacing: -0.012em;
+  letter-spacing: var(--text-heading--letter-spacing);
 }
 ${MSG} h1 {
   font-size: 1.18em;
@@ -990,7 +1078,7 @@ const SCANNERS = {
     },
   },
   html: {
-    pattern: /(<!--[\s\S]*?-->)|(<\/?[A-Za-z][A-Za-z0-9:-]*)|(\s[A-Za-z_:][A-Za-z0-9_.:-]*)(=)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(\/?>)/g,
+    pattern: /(<!--[\s\S]*?--!?>)|(<\/?[A-Za-z][A-Za-z0-9:-]*)|(\s[A-Za-z_:][A-Za-z0-9_.:-]*)(=)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(\/?>)/g,
     emit: (m, add) => {
       if (m[1]) add("comment", m[1]);
       else if (m[2] || m[6]) add("keyword", m[0]);
@@ -1075,7 +1163,10 @@ function observeDockBottom(doc) {
   let observed = null;
   const measure = () => {
     const switcher = doc.querySelector(".shell-community-switcher");
-    if (!switcher) return;
+    if (!switcher) {
+      doc.documentElement.style.removeProperty("--sc-dock-bottom");
+      return null;
+    }
     const rect = switcher.getBoundingClientRect();
     const bottom = globalThis.innerHeight ? Math.ceil(globalThis.innerHeight - rect.top) + 6 : Math.ceil(rect.height) + 16;
     if (bottom > 16) doc.documentElement.style.setProperty("--sc-dock-bottom", `${bottom}px`);
@@ -1084,10 +1175,10 @@ function observeDockBottom(doc) {
   const ro = globalThis.ResizeObserver ? new globalThis.ResizeObserver(() => measure()) : null;
   const attach = () => {
     const switcher = measure();
-    if (switcher && switcher !== observed) {
+    if (switcher !== observed) {
       if (observed) ro?.unobserve(observed);
       observed = switcher;
-      ro?.observe(switcher);
+      if (switcher) ro?.observe(switcher);
     }
   };
   const mo = globalThis.MutationObserver && doc.body ? new globalThis.MutationObserver(attach) : null;
@@ -1197,6 +1288,7 @@ export function observeComposerSendKeys(doc, options = {}) {
     const target = closestElement(event.target);
     const form = target?.closest?.(COMPOSER_FORM_SELECTOR);
     if (!form || form.hasAttribute?.("data-editing")) return;
+    if (!form.closest?.(SOLO_COLUMN_SELECTOR)) return;
 
     const editor = target.closest?.('[contenteditable="true"], [role="textbox"], textarea');
     if (!editor || !form.contains?.(editor)) return;
@@ -1255,6 +1347,369 @@ export function observeComposerSendKeys(doc, options = {}) {
   };
 }
 
+function findCardRows(target) {
+  const el = closestElement(target);
+  if (!el) return null;
+  const rows =
+    el.closest?.(CARD_ROWS_SELECTOR) ??
+    el.closest?.("[data-sidebar-card]")?.querySelector?.(CARD_ROWS_SELECTOR) ??
+    null;
+  if (!rows || rows.closest?.("[hidden]") || rows.closest?.("[data-section-dragging]")) return null;
+  return rows;
+}
+
+function wheelDeltaY(event, viewportHeight) {
+  const raw = Number(event.deltaY);
+  if (!Number.isFinite(raw) || raw === 0) return 0;
+  if (event.deltaMode === 1) return raw * 16;
+  if (event.deltaMode === 2) return raw * (viewportHeight || 200);
+  return raw;
+}
+
+function setClippedInert(rows, inert) {
+  const clipped = rows.querySelectorAll?.("[data-card-row][data-card-clipped]:not([data-card-leaving])");
+  if (!clipped) return;
+  for (const row of clipped) {
+    if (Boolean(row.inert) !== inert) row.inert = inert;
+  }
+}
+
+export function observeSidebarCardScroll(doc, options = {}) {
+  if (!doc?.addEventListener || !doc?.removeEventListener) return () => {};
+  const apple = isApplePlatform(
+    options.platform ?? globalThis.navigator?.platform ?? globalThis.navigator?.userAgent ?? "",
+  );
+  const MutationObserverCtor = options.MutationObserver ?? globalThis.MutationObserver;
+  const scrolled = new Map();
+
+  const syncScrolledAttr = (rows, maxScroll) => {
+    const atEnd = rows.scrollTop >= maxScroll - 1;
+    const state = atEnd ? "end" : "mid";
+    if (rows.getAttribute?.(CARD_SCROLLED_ATTR) !== state) {
+      rows.setAttribute?.(CARD_SCROLLED_ATTR, state);
+    }
+    if (rows.getAttribute?.("data-scroll-fade") !== "scrolled") {
+      rows.setAttribute?.("data-scroll-fade", "scrolled");
+    }
+    if (!rows.hasAttribute?.("data-overflow-start")) {
+      rows.setAttribute?.("data-overflow-start", "");
+    }
+    if (atEnd) rows.removeAttribute?.("data-overflow-end");
+    else if (!rows.hasAttribute?.("data-overflow-end")) rows.setAttribute?.("data-overflow-end", "");
+  };
+
+  const restoreCard = (rows) => {
+    const entry = scrolled.get(rows);
+    if (entry) {
+      entry.observer?.disconnect?.();
+      scrolled.delete(rows);
+    }
+    if (rows.scrollTop) rows.scrollTop = 0;
+    rows.removeAttribute?.(CARD_SCROLLED_ATTR);
+    rows.removeAttribute?.("data-scroll-fade");
+    rows.removeAttribute?.("data-overflow-start");
+    rows.removeAttribute?.("data-overflow-end");
+    setClippedInert(rows, true);
+  };
+
+  const reconcileCard = (rows) => {
+    if (
+      rows.isConnected === false ||
+      rows.hasAttribute?.("data-resizing") ||
+      !rows.style?.maxHeight ||
+      (rows.scrollHeight || 0) <= (rows.clientHeight || 0) + 1
+    ) {
+      restoreCard(rows);
+      return;
+    }
+    const maxScroll = Math.max(0, rows.scrollHeight - rows.clientHeight);
+    if (rows.scrollTop > maxScroll) rows.scrollTop = maxScroll;
+    if (rows.scrollTop <= 0) {
+      restoreCard(rows);
+      return;
+    }
+    syncScrolledAttr(rows, maxScroll);
+    setClippedInert(rows, false);
+  };
+
+  const watchCard = (rows) => {
+    if (scrolled.has(rows)) return;
+    let observer = null;
+    if (MutationObserverCtor) {
+      observer = new MutationObserverCtor(() => reconcileCard(rows));
+      observer.observe(rows, {
+        attributes: true,
+        attributeFilter: ["data-resizing", "style", "inert", "data-card-clipped", "data-card-leaving"],
+        subtree: true,
+        childList: true,
+      });
+    }
+    scrolled.set(rows, { observer });
+  };
+
+  const onWheel = (event) => {
+    if (!event || event.defaultPrevented) return;
+    const isMod = apple
+      ? event.metaKey && !event.ctrlKey && !event.altKey
+      : event.ctrlKey && !event.metaKey && !event.altKey;
+    if (!isMod) return;
+
+    const rows = findCardRows(event.target);
+    if (!rows || rows.hasAttribute?.("data-resizing")) return;
+
+    const wasScrolled = scrolled.has(rows);
+    const maybeClipped =
+      wasScrolled ||
+      Boolean(rows.style?.maxHeight) ||
+      Boolean(rows.querySelector?.("[data-card-clipped]"));
+    if (!maybeClipped) return;
+
+    // Switch overflow: clip -> overflow: hidden before measuring so scrollTop works immediately.
+    if (!wasScrolled) rows.setAttribute?.(CARD_SCROLLED_ATTR, "mid");
+
+    const maxScroll = Math.max(0, (rows.scrollHeight || 0) - (rows.clientHeight || 0));
+    if (maxScroll <= 1) {
+      if (wasScrolled) restoreCard(rows);
+      else rows.removeAttribute?.(CARD_SCROLLED_ATTR);
+      return;
+    }
+
+    const deltaY = wheelDeltaY(event, rows.clientHeight);
+    if (deltaY === 0) {
+      if (!wasScrolled) rows.removeAttribute?.(CARD_SCROLLED_ATTR);
+      return;
+    }
+
+    event.preventDefault?.();
+
+    const nextTop = Math.max(0, Math.min(maxScroll, (rows.scrollTop || 0) + deltaY));
+    if (nextTop <= 0) {
+      restoreCard(rows);
+      return;
+    }
+
+    rows.scrollTop = nextTop;
+    syncScrolledAttr(rows, maxScroll);
+    setClippedInert(rows, false);
+    watchCard(rows);
+
+    for (const candidate of [...scrolled.keys()]) {
+      if (candidate !== rows && candidate.isConnected === false) restoreCard(candidate);
+    }
+  };
+
+  const listenerOptions = { capture: true, passive: false };
+  doc.addEventListener("wheel", onWheel, listenerOptions);
+  return () => {
+    doc.removeEventListener("wheel", onWheel, listenerOptions);
+    for (const rows of [...scrolled.keys()]) restoreCard(rows);
+  };
+}
+
+function detailsToggleLabel(button) {
+  return String(button?.textContent ?? "").trim();
+}
+
+function detailsIdentity(button) {
+  const preview = button?.closest?.("[data-clipped]") ?? null;
+  const scroller = button?.closest?.(MESSAGE_SCROLLER_SELECTOR) ?? null;
+  const messageId = button?.closest?.("[data-message-id]")?.getAttribute?.("data-message-id") ?? null;
+  const channelId = scroller?.getAttribute?.("data-channel-timeline") ?? "";
+  const key = scroller && messageId ? `${channelId}:${messageId}` : null;
+  return { preview, scroller, key };
+}
+
+function isScrollerNearBottom(scroller) {
+  if (!scroller) return false;
+  if (scroller.hasAttribute?.("data-buzz-launch-pending")) return true;
+  const scrollHeight = Number(scroller.scrollHeight) || 0;
+  const clientHeight = Number(scroller.clientHeight) || 0;
+  const scrollTop = Number(scroller.scrollTop) || 0;
+  return scrollHeight <= clientHeight || scrollHeight - clientHeight - scrollTop < 80;
+}
+
+function detailsMutationNeedsScan(records) {
+  for (const record of records ?? []) {
+    if (record.type === "attributes") {
+      if (record.attributeName === "data-clipped" && record.target?.hasAttribute?.("data-clipped")) {
+        return true;
+      }
+      if (
+        record.attributeName === "aria-expanded" &&
+        record.target?.getAttribute?.("aria-expanded") === "false" &&
+        record.target?.matches?.(DETAILS_TOGGLE_SELECTOR)
+      ) {
+        return true;
+      }
+      continue;
+    }
+    if (record.type === "childList") {
+      if (record.target?.hasAttribute?.("data-clipped") && record.addedNodes?.length) {
+        return true;
+      }
+      for (const node of record.addedNodes ?? []) {
+        if (node?.nodeType !== 1) continue;
+        if (
+          node.hasAttribute?.("data-clipped") ||
+          node.matches?.(DETAILS_EXPAND_SELECTOR) ||
+          node.querySelector?.(DETAILS_EXPAND_SELECTOR)
+        ) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+export function observeAutoExpandDetails(doc, options = {}) {
+  if (!doc?.querySelectorAll) return () => {};
+  const MutationObserverCtor = options.MutationObserver ?? globalThis.MutationObserver;
+  const schedule = options.schedule ?? ((fn) => queueMicrotask(fn));
+  const requestFrame = options.requestFrame ?? globalThis.requestAnimationFrame;
+  const cancelFrame = options.cancelFrame ?? globalThis.cancelAnimationFrame;
+
+  const collapsedByScroller = new WeakMap();
+  const collapsedPreviews = new WeakSet();
+  const attempted = new WeakMap();
+  const pendingFrames = new Set();
+  let autoClicking = false;
+  let scanQueued = false;
+  let disposed = false;
+
+  const isUserCollapsed = (identity) => {
+    if (identity.scroller && identity.key) {
+      return Boolean(collapsedByScroller.get(identity.scroller)?.has(identity.key));
+    }
+    return Boolean(identity.preview && collapsedPreviews.has(identity.preview));
+  };
+
+  const setUserCollapsed = (identity, collapsed) => {
+    if (identity.scroller && identity.key) {
+      let set = collapsedByScroller.get(identity.scroller);
+      if (collapsed) {
+        if (!set) {
+          set = new Set();
+          collapsedByScroller.set(identity.scroller, set);
+        }
+        set.add(identity.key);
+      } else {
+        set?.delete(identity.key);
+      }
+      return;
+    }
+    if (!identity.preview) return;
+    if (collapsed) collapsedPreviews.add(identity.preview);
+    else collapsedPreviews.delete(identity.preview);
+  };
+
+  const pinScrollerToBottom = (scroller, beforeTop) => {
+    const run = () => {
+      if (disposed || scroller.isConnected === false) return;
+      if (Math.abs((Number(scroller.scrollTop) || 0) - beforeTop) > 1) return;
+      const targetTop = Math.max(0, (Number(scroller.scrollHeight) || 0) - (Number(scroller.clientHeight) || 0));
+      if (Math.abs((Number(scroller.scrollTop) || 0) - targetTop) > 1) {
+        scroller.scrollTop = targetTop;
+      }
+    };
+    if (typeof requestFrame === "function") {
+      const id = requestFrame(() => {
+        pendingFrames.delete(id);
+        run();
+      });
+      pendingFrames.add(id);
+    } else {
+      schedule(run);
+    }
+  };
+
+  const scan = () => {
+    if (disposed) return;
+    const buttons = doc.querySelectorAll(DETAILS_EXPAND_SELECTOR);
+    if (!buttons?.length) return;
+    const scrollersToPin = new Map();
+    const toClick = [];
+    for (const button of buttons) {
+      if (button.disabled) continue;
+      if (detailsToggleLabel(button) !== "Show more") continue;
+      const identity = detailsIdentity(button);
+      if (isUserCollapsed(identity)) continue;
+      const attemptKey = identity.key ?? true;
+      if (attempted.get(button) === attemptKey) continue;
+      attempted.set(button, attemptKey);
+      if (identity.scroller && !scrollersToPin.has(identity.scroller) && isScrollerNearBottom(identity.scroller)) {
+        scrollersToPin.set(identity.scroller, Number(identity.scroller.scrollTop) || 0);
+      }
+      toClick.push(button);
+    }
+    if (!toClick.length) return;
+    autoClicking = true;
+    try {
+      for (const button of toClick) button.click?.();
+    } finally {
+      autoClicking = false;
+    }
+    for (const [scroller, beforeTop] of scrollersToPin) pinScrollerToBottom(scroller, beforeTop);
+  };
+
+  const scheduleScan = () => {
+    if (disposed || scanQueued) return;
+    scanQueued = true;
+    schedule(() => {
+      scanQueued = false;
+      scan();
+    });
+  };
+
+  const onClick = (event) => {
+    if (autoClicking || !event) return;
+    const target = closestElement(event.target);
+    const button = target?.closest?.(DETAILS_TOGGLE_SELECTOR);
+    if (button) {
+      const label = detailsToggleLabel(button);
+      if (label !== "Show less" && label !== "Show more") return;
+      const identity = detailsIdentity(button);
+      const expanded = button.getAttribute?.("aria-expanded");
+      const collapsing = expanded === "true" || (expanded !== "false" && label === "Show less");
+      setUserCollapsed(identity, collapsing);
+      attempted.delete(button);
+      return;
+    }
+    const preview = target?.closest?.("[data-clipped]");
+    if (!preview || target.closest?.("a, button, [role=button]")) return;
+    const expandButton = preview.querySelector?.(DETAILS_EXPAND_SELECTOR);
+    if (expandButton && detailsToggleLabel(expandButton) === "Show more") {
+      setUserCollapsed(detailsIdentity(expandButton), false);
+      attempted.delete(expandButton);
+    }
+  };
+
+  doc.addEventListener?.("click", onClick, true);
+  const root = doc.body ?? doc.documentElement;
+  const observer = MutationObserverCtor && root
+    ? new MutationObserverCtor((records) => {
+        if (detailsMutationNeedsScan(records)) scheduleScan();
+      })
+    : null;
+  observer?.observe(root, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["data-clipped", "aria-expanded"],
+  });
+  scan();
+
+  return () => {
+    disposed = true;
+    observer?.disconnect?.();
+    doc.removeEventListener?.("click", onClick, true);
+    if (typeof cancelFrame === "function") {
+      for (const id of pendingFrames) cancelFrame(id);
+    }
+    pendingFrames.clear();
+  };
+}
+
 export function applyThemeToDocument(doc, prefs) {
   if (!doc?.head || !doc?.documentElement) return;
   const css = buildThemeCss(prefs);
@@ -1284,6 +1739,8 @@ function togglesForPalette(paletteKey) {
     { key: "hideTopBar", label: "Hide top bar & dock usage rings in left rail", description: "Give the main conversation full vertical height and stack plan usage rings at bottom-left (⌘K opens Search)." },
     { key: "flushComposer", label: "Composer flush with bottom edge", description: "Remove the gap and rounded corners under the composer for a little more vertical space." },
     { key: "cmdEnterQueue", label: "Enter sends immediately, ⌘Enter queues", description: "In Solo chats, Enter sends immediately, ⌘Enter (Ctrl+Enter) queues until the agent finishes, and Shift+Enter inserts a new line." },
+    { key: "cmdCardScroll", label: "⌘Scroll inside sidebar cards", description: "Hold ⌘ (Ctrl on Windows/Linux) and scroll over a clipped sidebar card to scroll through its hidden chats without resizing it." },
+    { key: "autoExpandDetails", label: "Auto-expand long messages", description: "Automatically expand collapsed Show more messages while keeping the Show less toggle available." },
     { key: "cleanThinking", label: "Borderless agent thinking state", description: "Remove the border and pill fill on agent thinking and activity previews." },
     { key: "codexSurfaces", label: `${palette.label} surfaces & crisp corners`, description: palette.surfacesDesc },
     { key: "coloredMarkdown", label: `${palette.label} colored markdown`, description: palette.markdownDesc },
@@ -1339,6 +1796,8 @@ const CARD_STYLE = {
   border: "1px solid var(--border-standard)",
   background: "var(--surface-panel)",
   display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr)",
+  minWidth: 0,
 };
 
 export function components(React, store, ui) {
@@ -1371,7 +1830,8 @@ export function components(React, store, ui) {
             background: "var(--sc-code-header)",
             borderBottom: "1px solid var(--sc-code-border)",
             fontFamily: "var(--font-system-mono)",
-            fontSize: 11,
+            fontSize: "var(--text-caption)",
+            lineHeight: "var(--text-caption--line-height)",
             color: "var(--sc-code-lang)",
             userSelect: "none",
           },
@@ -1412,9 +1872,9 @@ export function components(React, store, ui) {
       },
       h(
         "div",
-        { style: { display: "grid", gap: 2, minWidth: 0 } },
-        h("span", { style: { fontSize: 14, fontWeight: 500, color: "var(--text-standard)" } }, label),
-        description && h("span", { style: { fontSize: 12, color: "var(--text-metadata)" } }, description),
+        { style: { display: "grid", gap: "var(--space-half)", minWidth: 0 } },
+        h("span", { style: { fontSize: "var(--text-body)", lineHeight: "var(--text-body--line-height)", fontWeight: 500, color: "var(--text-standard)" } }, label),
+        description && h("span", { style: { fontSize: "var(--text-caption)", lineHeight: "var(--text-caption--line-height)", color: "var(--text-metadata)" } }, description),
       ),
       Switch
         ? h(Switch, { checked, disabled, onCheckedChange: onChange, "aria-label": label })
@@ -1441,10 +1901,10 @@ export function components(React, store, ui) {
           opacity: disabled ? 0.5 : 1,
         },
       },
-      h("span", { style: { fontSize: 13, fontWeight: 500, color: "var(--text-standard)" } }, label),
+      h("span", { style: { fontSize: "var(--text-body-sm)", lineHeight: "var(--text-body-sm--line-height)", fontWeight: 500, color: "var(--text-standard)" } }, label),
       h(
         "div",
-        { role: "group", "aria-label": label, style: { display: "flex", flexWrap: "wrap", gap: 6 } },
+        { role: "group", "aria-label": label, style: { display: "flex", flexWrap: "wrap", gap: "var(--space-1h)" } },
         choices.map(([value, choiceLabel]) => {
           const isSelected = selected === value;
           return h(
@@ -1458,12 +1918,13 @@ export function components(React, store, ui) {
               style: {
                 display: "inline-flex",
                 alignItems: "center",
-                gap: 6,
+                gap: "var(--space-1h)",
                 font: "inherit",
-                fontSize: 12,
+                fontSize: "var(--text-caption)",
+                lineHeight: "var(--text-caption--line-height)",
                 fontWeight: isSelected ? 600 : 400,
-                padding: "4px 10px",
-                borderRadius: 6,
+                padding: "var(--space-1) var(--space-3)",
+                borderRadius: "var(--radius-sm)",
                 cursor: disabled ? "default" : "pointer",
                 border: `1px solid ${isSelected ? "var(--border-prominent)" : "var(--border-standard)"}`,
                 background: isSelected ? "var(--affordance-selected)" : "transparent",
@@ -1493,11 +1954,11 @@ export function components(React, store, ui) {
       h(
         "div",
         { style: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "var(--space-3)" } },
-        h("span", { style: { fontSize: 13, fontWeight: 500, color: "var(--text-standard)" } }, label),
+        h("span", { style: { fontSize: "var(--text-body-sm)", lineHeight: "var(--text-body-sm--line-height)", fontWeight: 500, color: "var(--text-standard)" } }, label),
         h(
           "div",
-          { style: { display: "inline-flex", alignItems: "baseline", gap: 8 } },
-          h("span", { style: { fontSize: 12, color: "var(--text-subtle)", fontVariantNumeric: "tabular-nums", ...readoutStyle } }, readout),
+          { style: { display: "inline-flex", alignItems: "baseline", gap: "var(--space-2)" } },
+          h("span", { style: { fontSize: "var(--text-caption)", lineHeight: "var(--text-caption--line-height)", color: "var(--text-subtle)", fontVariantNumeric: "tabular-nums", ...readoutStyle } }, readout),
           !isDefault && onReset && h(
             "button",
             {
@@ -1506,9 +1967,10 @@ export function components(React, store, ui) {
               onClick: onReset,
               style: {
                 font: "inherit",
-                fontSize: 11,
-                padding: "1px 6px",
-                borderRadius: 4,
+                fontSize: "var(--text-caption)",
+                lineHeight: "var(--text-caption--line-height)",
+                padding: "0 var(--space-1h)",
+                borderRadius: "var(--radius-sm)",
                 border: "1px solid var(--border-standard)",
                 background: "transparent",
                 color: "var(--text-metadata)",
@@ -1538,7 +2000,7 @@ export function components(React, store, ui) {
       }),
       ticks && h(
         "div",
-        { style: { display: "flex", justifyContent: "space-between", fontSize: 11, color: "var(--text-metadata)" } },
+        { style: { display: "flex", justifyContent: "space-between", fontSize: "var(--text-caption)", lineHeight: "var(--text-caption--line-height)", color: "var(--text-metadata)" } },
         ticks.map(([text, style], index) => h("span", { key: index, style }, text)),
       ),
     );
@@ -1551,11 +2013,14 @@ export function components(React, store, ui) {
 
     return h(
       "div",
-      { style: { display: "grid", gap: "var(--space-4)" } },
-      h("h1", { style: { margin: 0, fontSize: "var(--text-heading, 20px)", fontWeight: 600, color: "var(--text-standard)" } }, "Willem's Theme"),
+      {
+        "data-willem-theme-settings": "",
+        style: { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "var(--space-4)", minWidth: 0 },
+      },
+      h("h1", { style: { margin: 0, fontSize: "var(--text-heading)", lineHeight: "var(--text-heading--line-height)", fontWeight: 600, color: "var(--text-standard)" } }, "Willem's Theme"),
       h(
         "section",
-        { style: { ...CARD_STYLE, gap: "var(--space-1)" } },
+        { className: "ui-card", style: { ...CARD_STYLE, gap: "var(--space-1)" } },
         h(ToggleRow, {
           label: "Enable Willem's Theme",
           description: "Master switch. Turning off restores Buzz defaults immediately.",
@@ -1669,14 +2134,17 @@ export function components(React, store, ui) {
       ),
       h(
         "section",
-        { style: { ...CARD_STYLE, gap: "var(--space-2)" } },
-        h("span", { style: { fontSize: 12, fontWeight: 500, color: "var(--text-metadata)" } }, "Live message preview"),
+        { className: "ui-card", style: { ...CARD_STYLE, gap: "var(--space-2)" } },
+        h("span", { style: { fontSize: "var(--text-caption)", lineHeight: "var(--text-caption--line-height)", fontWeight: 500, color: "var(--text-metadata)" } }, "Live message preview"),
         h(
           "div",
-          { "data-message-action-anchor": "", style: { fontSize: "var(--text-message, 14px)", lineHeight: 1.5, color: "var(--text-standard)" } },
+          {
+            "data-message-action-anchor": "",
+            style: { fontSize: "var(--text-message)", lineHeight: 1.5, color: "var(--text-standard)", minWidth: 0 },
+          },
           h(
             "div",
-            null,
+            { style: { minWidth: 0 } },
             h("h3", null, "Release checklist"),
             h(
               "p",
@@ -1692,7 +2160,7 @@ export function components(React, store, ui) {
             h("blockquote", null, h("p", null, "Row hover stays calm — no background flash as your pointer passes.")),
             prefs.enabled && prefs.syntaxHighlight
               ? h("div", { "data-copy-code": PREVIEW_CODE, style: { overflow: "hidden" } }, h(CodexCodeBlock, { code: PREVIEW_CODE, language: "ts" }))
-              : h("pre", { style: { margin: 0, padding: 12, overflow: "auto" } }, h("code", null, PREVIEW_CODE)),
+              : h("pre", { style: { margin: 0, padding: "var(--space-3)", overflow: "auto" } }, h("code", null, PREVIEW_CODE)),
           ),
         ),
       ),
@@ -1708,9 +2176,10 @@ export function components(React, store, ui) {
                 onClick: () => store.reset(),
                 style: {
                   font: "inherit",
-                  fontSize: 12,
-                  padding: "6px 12px",
-                  borderRadius: 6,
+                  fontSize: "var(--text-caption)",
+                  lineHeight: "var(--text-caption--line-height)",
+                  padding: "var(--space-1h) var(--space-3)",
+                  borderRadius: "var(--radius-sm)",
                   border: "1px solid var(--border-standard)",
                   background: "var(--affordance-subtle)",
                   color: "var(--text-standard)",
@@ -1736,6 +2205,8 @@ export function apply(ctx) {
     let codeFork;
     let stopDock;
     let stopSendKeys;
+    let stopCardScroll;
+    let stopAutoExpand;
 
     const sync = () => {
       const prefs = store.snapshot();
@@ -1746,6 +2217,12 @@ export function apply(ctx) {
       const wantSendKeys = prefs.enabled && prefs.cmdEnterQueue;
       if (wantSendKeys && !stopSendKeys) stopSendKeys = observeComposerSendKeys(doc);
       else if (!wantSendKeys && stopSendKeys) { stopSendKeys(); stopSendKeys = undefined; }
+      const wantCardScroll = prefs.enabled && prefs.cmdCardScroll;
+      if (wantCardScroll && !stopCardScroll) stopCardScroll = observeSidebarCardScroll(doc);
+      else if (!wantCardScroll && stopCardScroll) { stopCardScroll(); stopCardScroll = undefined; }
+      const wantAutoExpand = prefs.enabled && prefs.autoExpandDetails;
+      if (wantAutoExpand && !stopAutoExpand) stopAutoExpand = observeAutoExpandDetails(doc);
+      else if (!wantAutoExpand && stopAutoExpand) { stopAutoExpand(); stopAutoExpand = undefined; }
       const wantCode = prefs.enabled && prefs.syntaxHighlight;
       if (wantCode && !codeFork) {
         const register = (target) => target.conversation.registerCodeBlock({
@@ -1771,6 +2248,10 @@ export function apply(ctx) {
       stopDock = undefined;
       stopSendKeys?.();
       stopSendKeys = undefined;
+      stopCardScroll?.();
+      stopCardScroll = undefined;
+      stopAutoExpand?.();
+      stopAutoExpand = undefined;
       const previous = codeFork;
       codeFork = undefined;
       void previous?.dispose?.();

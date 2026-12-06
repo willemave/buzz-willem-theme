@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import {
   DEFAULT_PREFS,
   LEGACY_STORAGE_KEY,
+  LEGACY_STORAGE_KEYS,
   STORAGE_KEY,
   ThemeStore,
   apply,
@@ -16,7 +17,9 @@ import {
   inject,
   matchesCodeLanguage,
   normalizePrefs,
+  observeAutoExpandDetails,
   observeComposerSendKeys,
+  observeSidebarCardScroll,
   removeThemeFromDocument,
   tokenizeCode,
 } from "../plugin.js";
@@ -49,6 +52,8 @@ function makeFakeDoc() {
 
 test("manifest satisfies Buzz plugin v1 contract with zero host permissions", () => {
   const manifest = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8"));
+  assert.equal(manifest.id, "buzz-willem-theme");
+  assert.equal(manifest.name, "Willem's Theme");
   assert.match(manifest.id, /^[a-z][a-z0-9.-]{0,79}$/);
   assert.equal(manifest.apiVersion, 1);
   assert.ok(manifest.name.length > 0 && manifest.name.length <= 80);
@@ -90,8 +95,21 @@ test("buildThemeCss respects master switch, scoped modes, own-bubbles, and toggl
 
   assert.match(full, /\.shell-header\s*\{[\s\S]*height:\s*0 !important/);
   assert.match(full, /\.shell-body\s*\{\s*padding:\s*0 !important;/);
-  assert.match(full, /bottom:\s*var\(--sc-dock-bottom, 108px\) !important/);
-  assert.match(full, /aria-label="Coding plan usage"/);
+  // Legacy side-dock rules must stay scoped to .shell-side-dock so Buzz 1.0.13+
+  // floating-sidebar headers and lower-left cards are never collapsed or overlapped.
+  assert.match(full, /\.shell-background:has\(\.shell-side-dock\) \.shell-header\.shell-header-mac\s*\{\s*right:\s*auto;\s*width:\s*74px;/);
+  assert.doesNotMatch(full, /:root\[data-willem-theme="on"\] \.shell-header\.shell-header-mac\s*\{/);
+  assert.match(full, /\.shell-background:has\(\.shell-side-dock\) \.shell-header \[role="group"\]\[aria-label="Coding plan usage"\]\s*\{[\s\S]*bottom:\s*var\(--sc-dock-bottom, 108px\) !important/);
+  assert.doesNotMatch(full, /:root\[data-willem-theme="on"\] \.shell-header \[role="group"\]\[aria-label="Coding plan usage"\]\s*\{/);
+  // Floating-sidebar rules keep upper-left CommunityPicker/ProfileButton clear of macOS
+  // traffic lights, restore sidebar left/bottom panel gaps, and clear collapsed/settings pages.
+  assert.match(full, /\.shell-background:not\(:has\(\.shell-side-dock\)\) \.shell-workspace\s*\{\s*border-radius:\s*0;\s*padding-block-start:\s*0;/);
+  assert.match(full, /\.shell-background:not\(:has\(\.shell-side-dock\)\) \.shell-header\.shell-header-mac \.shell-actions\s*\{\s*padding-left:\s*78px;/);
+  assert.match(full, /\.shell-background:not\(:has\(\.shell-side-dock\)\) #shell-navigation > \.shell-navigation-content > :is\(\.shell-sidebar, \.shell-sidebar-default\)\s*\{\s*padding-block-start:\s*44px;\s*padding-inline-start:\s*var\(--space-panel-gap\);\s*padding-block-end:\s*var\(--space-panel-gap\);/);
+  assert.match(full, /\.shell-background:not\(:has\(\.shell-side-dock\)\) \.shell-workspace \[data-sidebar-cards\]\s*\{\s*--sidebar-scroll-overhang:\s*0px;\s*margin-block-start:\s*0;/);
+  assert.match(full, /\.shell-background:not\(:has\(\.shell-side-dock\)\):has\(#shell-navigation:not\(\[data-sidebar-open\]\)\) #main-content\s*\{\s*padding-block-start:\s*44px;/);
+  assert.match(full, /--surface-sheet-card: var\(--surface-inset\);/);
+  assert.match(full, /--surface-sheet-card: var\(--surface-composer\);/);
   const topBarShown = buildThemeCss({ ...DEFAULT_PREFS, hideTopBar: false });
   assert.doesNotMatch(topBarShown, /\.shell-header\s*\{/);
 
@@ -146,6 +164,8 @@ test("buildThemeCss respects master switch, scoped modes, own-bubbles, and toggl
   const claude = buildThemeCss({ ...DEFAULT_PREFS, palette: "claude" });
   assert.match(claude, /--bg-app: #262626/);
   assert.match(claude, /--surface-panel: #191919/);
+  assert.match(claude, /--surface-sheet-card: var\(--surface-base\);/);
+  assert.match(claude, /--surface-sheet-card: var\(--surface-inset\);/);
   assert.match(claude, /--surface-composer: #303030/);
   assert.match(claude, /--sc-link: #1d5bbf/);
   assert.match(claude, /--sc-link: #66a4e6/);
@@ -181,9 +201,24 @@ test("ThemeStore persists safely and guards prototype keys", () => {
   assert.deepEqual(store.snapshot(), DEFAULT_PREFS);
   unsub();
 
-  const legacyData = new Map([[LEGACY_STORAGE_KEY, JSON.stringify({ inlineCodeTint: "teal" })]]);
-  const legacyStorage = { getItem: (k) => legacyData.get(k) ?? null, setItem: (k, v) => legacyData.set(k, v) };
-  assert.equal(new ThemeStore(legacyStorage).snapshot().inlineCodeTint, "teal");
+  const current = new Map([["buzz-willem-theme.v1", JSON.stringify({ inlineCodeTint: "teal", palette: "claude" })]]);
+  const currentStorage = { getItem: (k) => current.get(k) ?? null, setItem: (k, v) => current.set(k, v) };
+  assert.equal(new ThemeStore(currentStorage).snapshot().inlineCodeTint, "teal");
+  assert.equal(new ThemeStore(currentStorage).snapshot().palette, "claude");
+
+  const legacySlackCodex = new Map([["buzz-slack-codex-theme.v1", JSON.stringify({ inlineCodeTint: "purple" })]]);
+  const legacySlackCodexStorage = { getItem: (k) => legacySlackCodex.get(k) ?? null, setItem: (k, v) => legacySlackCodex.set(k, v) };
+  assert.equal(new ThemeStore(legacySlackCodexStorage).snapshot().inlineCodeTint, "purple");
+
+  // The current key takes precedence over legacy keys.
+  const currentAndLegacy = new Map([
+    ["buzz-slack-codex-theme.v1", JSON.stringify({ inlineCodeTint: "purple" })],
+    ["buzz-willem-theme.v1", JSON.stringify({ inlineCodeTint: "clay" })],
+  ]);
+  const currentAndLegacyStorage = { getItem: (k) => currentAndLegacy.get(k) ?? null, setItem: (k, v) => currentAndLegacy.set(k, v) };
+  assert.equal(new ThemeStore(currentAndLegacyStorage).snapshot().inlineCodeTint, "clay");
+  assert.deepEqual(LEGACY_STORAGE_KEYS, ["buzz-slack-codex-theme.v1"]);
+  assert.equal(LEGACY_STORAGE_KEY, "buzz-slack-codex-theme.v1");
 
   storage.setItem(STORAGE_KEY, "{broken json");
   assert.deepEqual(new ThemeStore(storage).snapshot(), DEFAULT_PREFS);
@@ -295,6 +330,7 @@ test("apply manages dynamic code-block registration and cleans up even when star
 
     // Started disabled: no style injected, no code-block renderer hijacking Buzz.
     assert.equal(cards.length, 1);
+    assert.equal(cards[0].title, "Willem's Theme");
     assert.equal(cards[0].group, "Plugins");
     assert.equal(env.attrs.has("data-willem-theme"), false);
     assert.equal(env.style, null);
@@ -342,6 +378,7 @@ function makeComposerEnv({
   activeDescendant = false,
   pendingMention = false,
   inList = false,
+  solo = true,
   formSelector = "data-composer-surface",
   initialStorage = {},
 } = {}) {
@@ -353,6 +390,7 @@ function makeComposerEnv({
     removeItem: (k) => { data.delete(k); },
   };
   const submissions = [];
+  const soloColumn = solo ? {} : null;
   const listItem = inList ? { closest: (sel) => (sel === "li" ? listItem : null) } : null;
   const editor = {
     hasAttribute: (name) => (name === "aria-activedescendant" ? activeDescendant : false),
@@ -369,6 +407,7 @@ function makeComposerEnv({
   const form = {
     hasAttribute: (name) => (name === "data-editing" ? editing : false),
     contains: (node) => node === editor,
+    closest: (sel) => (sel === "[data-solo-column]" ? soloColumn : null),
     requestSubmit: () => {
       submissions.push(storage.getItem("buzz-follow-up-behavior.v1") ?? "immediate");
     },
@@ -488,6 +527,15 @@ test("observeComposerSendKeys: Cmd+Enter queues, Shift+Enter inserts newline, En
   assert.equal(inList.press({}).prevented, false);
   assert.deepEqual(inList.submissions, []);
   stopInList();
+
+  // Shared-channel composers outside [data-solo-column] are untouched, preserving send-with-mod-enter newline behavior.
+  const shared = makeComposerEnv({ solo: false, initialStorage: { "buzz-send-with-mod-enter.v1": "on", "buzz-follow-up-behavior.v1": "queue" } });
+  const stopShared = observeComposerSendKeys(shared.doc, { storage: shared.storage, platform: "MacIntel" });
+  assert.equal(shared.press({}).prevented, false);
+  assert.equal(shared.press({ metaKey: true }).prevented, false);
+  assert.deepEqual(shared.submissions, []);
+  assert.equal(shared.storage.getItem("buzz-follow-up-behavior.v1"), "queue");
+  stopShared();
 });
 
 test("observeComposerSendKeys ignores edits, open completion menus, IME composition, and cleans up pending mention override", () => {
@@ -525,4 +573,395 @@ test("observeComposerSendKeys ignores edits, open completion menus, IME composit
   assert.equal(pending.storage.getItem("buzz-follow-up-behavior.v1"), "queue");
   stopPending();
   assert.equal(pending.storage.getItem("buzz-follow-up-behavior.v1"), "immediate");
+});
+
+function makeSidebarCardEnv({
+  maxHeight = "210px",
+  clientHeight = 210,
+  scrollHeight = 560,
+  hidden = false,
+  resizing = false,
+} = {}) {
+  const attrs = new Map();
+  if (resizing) attrs.set("data-resizing", "");
+  const clippedRow = { inert: true, leaving: false };
+  const leavingRow = { inert: true, leaving: true };
+  const rows = {
+    isConnected: true,
+    clientHeight,
+    scrollHeight,
+    scrollTop: 0,
+    style: { maxHeight },
+    getAttribute: (name) => (attrs.has(name) ? attrs.get(name) : null),
+    setAttribute: (name, value) => attrs.set(name, String(value)),
+    removeAttribute: (name) => attrs.delete(name),
+    hasAttribute: (name) => attrs.has(name),
+    closest(selector) {
+      if (selector === "[data-card-rows]") return rows;
+      if (selector === "[hidden]") return hidden ? rows : null;
+      return null;
+    },
+    querySelector(selector) {
+      if (selector === "[data-card-clipped]") return clippedRow;
+      return null;
+    },
+    querySelectorAll(selector) {
+      if (selector === "[data-card-row][data-card-clipped]:not([data-card-leaving])") {
+        return [clippedRow];
+      }
+      return [];
+    },
+  };
+  const headerTarget = {
+    closest(selector) {
+      if (selector === "[data-sidebar-card]") {
+        return { querySelector: (sel) => (sel === "[data-card-rows]" ? rows : null) };
+      }
+      return null;
+    },
+  };
+  const listeners = [];
+  const doc = {
+    addEventListener(type, fn, opts) {
+      listeners.push({ type, fn, opts });
+    },
+    removeEventListener(type, fn, opts) {
+      const idx = listeners.findIndex(
+        (entry) => entry.type === type && entry.fn === fn && Boolean(entry.opts?.capture) === Boolean(opts?.capture),
+      );
+      if (idx >= 0) listeners.splice(idx, 1);
+    },
+  };
+  const observers = [];
+  class FakeMutationObserver {
+    constructor(cb) {
+      this.cb = cb;
+      this.disconnected = false;
+      observers.push(this);
+    }
+    observe() {}
+    disconnect() {
+      this.disconnected = true;
+    }
+    trigger() {
+      if (!this.disconnected) this.cb();
+    }
+  }
+  const wheel = ({ target = rows, deltaY = 60, deltaMode = 0, metaKey = false, ctrlKey = false, altKey = false } = {}) => {
+    let prevented = false;
+    const event = {
+      target,
+      deltaY,
+      deltaMode,
+      metaKey,
+      ctrlKey,
+      altKey,
+      defaultPrevented: false,
+      preventDefault() {
+        prevented = true;
+        this.defaultPrevented = true;
+      },
+    };
+    for (const entry of [...listeners]) {
+      if (entry.type === "wheel") entry.fn(event);
+    }
+    return { prevented, event };
+  };
+  return { doc, rows, headerTarget, clippedRow, leavingRow, listeners, observers, FakeMutationObserver, wheel };
+}
+
+test("cmdCardScroll emits CSS and observeSidebarCardScroll scrolls clipped sidebar cards with Cmd+wheel", () => {
+  const onCss = buildThemeCss(normalizePrefs({ cmdCardScroll: true }));
+  assert.match(onCss, /\[data-card-rows\]\[data-sc-card-scrolled\]:not\(\[data-resizing\]\)/);
+  assert.match(onCss, /overflow:\s*hidden !important;/);
+  assert.match(onCss, /\[data-card-pinned\]\s*\{[^}]*position:\s*static !important;/);
+  assert.match(onCss, /\[data-card-clipped\]\s*\{[^}]*visibility:\s*visible !important;/);
+  const offCss = buildThemeCss(normalizePrefs({ cmdCardScroll: false }));
+  assert.doesNotMatch(offCss, /data-sc-card-scrolled/);
+
+  const env = makeSidebarCardEnv();
+  const stop = observeSidebarCardScroll(env.doc, {
+    platform: "MacIntel",
+    MutationObserver: env.FakeMutationObserver,
+  });
+
+  // Plain scroll without Cmd leaves the card alone so outer sidebar scrolling stays native.
+  const plain = env.wheel({ deltaY: 80, metaKey: false });
+  assert.equal(plain.prevented, false);
+  assert.equal(env.rows.scrollTop, 0);
+  assert.equal(env.rows.getAttribute("data-sc-card-scrolled"), null);
+  assert.equal(env.clippedRow.inert, true);
+
+  // Cmd+scroll down activates internal scrolling, un-inerts clipped rows (not leaving rows), and sets mid fade.
+  const down = env.wheel({ target: env.headerTarget, deltaY: 120, metaKey: true });
+  assert.equal(down.prevented, true);
+  assert.equal(env.rows.scrollTop, 120);
+  assert.equal(env.rows.getAttribute("data-sc-card-scrolled"), "mid");
+  assert.equal(env.rows.getAttribute("data-scroll-fade"), "scrolled");
+  assert.equal(env.rows.hasAttribute("data-overflow-start"), true);
+  assert.equal(env.rows.hasAttribute("data-overflow-end"), true);
+  assert.equal(env.clippedRow.inert, false);
+  assert.equal(env.leavingRow.inert, true);
+
+  // Cmd+scroll past the end clamps to maxScroll (560 - 210 = 350) and switches fade to "end".
+  const bottom = env.wheel({ deltaY: 999, metaKey: true });
+  assert.equal(bottom.prevented, true);
+  assert.equal(env.rows.scrollTop, 350);
+  assert.equal(env.rows.getAttribute("data-sc-card-scrolled"), "end");
+  assert.equal(env.rows.hasAttribute("data-overflow-start"), true);
+  assert.equal(env.rows.hasAttribute("data-overflow-end"), false);
+
+  // If Buzz's clip() re-inerts clipped rows while scrolled, the observer restores interactivity.
+  env.clippedRow.inert = true;
+  env.observers[0].trigger();
+  assert.equal(env.clippedRow.inert, false);
+
+  // Cmd+scroll back to top restores Buzz's native clipped + inert state.
+  const top = env.wheel({ deltaY: -500, metaKey: true });
+  assert.equal(top.prevented, true);
+  assert.equal(env.rows.scrollTop, 0);
+  assert.equal(env.rows.getAttribute("data-sc-card-scrolled"), null);
+  assert.equal(env.rows.getAttribute("data-scroll-fade"), null);
+  assert.equal(env.rows.hasAttribute("data-overflow-start"), false);
+  assert.equal(env.rows.hasAttribute("data-overflow-end"), false);
+  assert.equal(env.clippedRow.inert, true);
+  assert.equal(env.observers[0].disconnected, true);
+
+  // Starting a grip resize resets any active card scroll immediately.
+  env.wheel({ deltaY: 80, metaKey: true });
+  assert.equal(env.rows.scrollTop, 80);
+  env.rows.setAttribute("data-resizing", "");
+  env.observers.at(-1).trigger();
+  assert.equal(env.rows.scrollTop, 0);
+  assert.equal(env.rows.getAttribute("data-sc-card-scrolled"), null);
+  assert.equal(env.clippedRow.inert, true);
+  env.rows.removeAttribute("data-resizing");
+
+  // Teardown restores any scrolled card and removes the wheel listener.
+  env.wheel({ deltaY: 90, metaKey: true });
+  assert.equal(env.rows.scrollTop, 90);
+  stop();
+  assert.equal(env.rows.scrollTop, 0);
+  assert.equal(env.rows.getAttribute("data-sc-card-scrolled"), null);
+  assert.equal(env.clippedRow.inert, true);
+  assert.equal(env.listeners.length, 0);
+
+  // Non-Apple platform uses Ctrl+wheel, and unclipped cards pass through untouched.
+  const linux = makeSidebarCardEnv();
+  const stopLinux = observeSidebarCardScroll(linux.doc, {
+    platform: "Linux x86_64",
+    MutationObserver: linux.FakeMutationObserver,
+  });
+  assert.equal(linux.wheel({ deltaY: 60, metaKey: true }).prevented, false);
+  assert.equal(linux.wheel({ deltaY: 3, deltaMode: 1, ctrlKey: true }).prevented, true);
+  assert.equal(linux.rows.scrollTop, 48);
+  stopLinux();
+
+  const full = makeSidebarCardEnv({ maxHeight: "", clientHeight: 400, scrollHeight: 400 });
+  const stopFull = observeSidebarCardScroll(full.doc, {
+    platform: "MacIntel",
+    MutationObserver: full.FakeMutationObserver,
+  });
+  assert.equal(full.wheel({ deltaY: 80, metaKey: true }).prevented, false);
+  assert.equal(full.rows.getAttribute("data-sc-card-scrolled"), null);
+  stopFull();
+});
+
+function makeDetailsEnv({ channelId = "chan-1", scrollTop = 500, scrollHeight = 900, clientHeight = 400 } = {}) {
+  const listeners = [];
+  const observers = [];
+  const frames = [];
+  const rows = [];
+
+  const scrollerAttrs = new Map([["data-channel-timeline", channelId]]);
+  const scroller = {
+    scrollTop,
+    scrollHeight,
+    clientHeight,
+    isConnected: true,
+    getAttribute: (name) => (scrollerAttrs.has(name) ? scrollerAttrs.get(name) : null),
+    hasAttribute: (name) => scrollerAttrs.has(name),
+    setAttribute: (name, value) => scrollerAttrs.set(name, String(value)),
+    removeAttribute: (name) => scrollerAttrs.delete(name),
+  };
+
+  function makeDetailsRow(messageId, { expanded = false, label, nestedButton = false, disabled = false } = {}) {
+    const state = { expanded, clicks: 0 };
+    const button = {
+      nodeType: 1,
+      disabled,
+      get textContent() {
+        if (label !== undefined) return label;
+        return state.expanded ? "Show less" : "Show more";
+      },
+      getAttribute: (name) => (name === "aria-expanded" ? String(state.expanded) : null),
+      matches: (sel) => sel === "[data-clipped] > span > button" || (sel === '[data-clipped] > span > button[aria-expanded="false"]' && !state.expanded),
+      closest: (sel) => {
+        if (sel === "[data-clipped] > span > button") return button;
+        if (sel === "[data-clipped]") return preview;
+        if (sel === "[data-message-scroller]") return scroller;
+        if (sel === "[data-message-id]") return row;
+        return null;
+      },
+      click: () => {
+        // Dispatch through capture click listeners first, matching real browser ordering.
+        for (const fn of [...listeners]) fn({ target: button });
+        state.clicks += 1;
+        state.expanded = !state.expanded;
+        if (state.expanded) scroller.scrollHeight += 200;
+      },
+    };
+    const preview = {
+      nodeType: 1,
+      hasAttribute: (name) => name === "data-clipped",
+      matches: () => false,
+      querySelector: (sel) => (sel === '[data-clipped] > span > button[aria-expanded="false"]' && !state.expanded ? button : null),
+      closest: (sel) => {
+        if (sel === "[data-clipped]") return preview;
+        if (sel === "[data-message-scroller]") return scroller;
+        if (sel === "[data-message-id]") return row;
+        return null;
+      },
+    };
+    const previewBody = {
+      nodeType: 1,
+      closest: (sel) => {
+        if (sel === "[data-clipped]") return preview;
+        return null;
+      },
+    };
+    const row = {
+      nodeType: 1,
+      getAttribute: (name) => (name === "data-message-id" ? messageId : null),
+      hasAttribute: () => false,
+      matches: () => false,
+      querySelector: (sel) => (sel === '[data-clipped] > span > button[aria-expanded="false"]' && !state.expanded && !nestedButton ? button : null),
+      button,
+      preview,
+      previewBody,
+      state,
+      nestedButton,
+    };
+    rows.push(row);
+    return row;
+  }
+
+  class FakeMutationObserver {
+    constructor(cb) {
+      this.cb = cb;
+      this.disconnected = false;
+      observers.push(this);
+    }
+    observe() {}
+    disconnect() { this.disconnected = true; }
+    trigger(records) { if (!this.disconnected) this.cb(records); }
+  }
+
+  const doc = {
+    body: { nodeType: 1 },
+    querySelectorAll: (sel) => {
+      if (sel !== '[data-clipped] > span > button[aria-expanded="false"]') return [];
+      return rows
+        .filter((row) => !row.nestedButton && !row.state.expanded)
+        .map((row) => row.button);
+    },
+    addEventListener: (type, fn, capture) => {
+      if (type === "click" && capture === true) listeners.push(fn);
+    },
+    removeEventListener: (type, fn, capture) => {
+      if (type !== "click" || capture !== true) return;
+      const idx = listeners.indexOf(fn);
+      if (idx >= 0) listeners.splice(idx, 1);
+    },
+  };
+
+  return {
+    doc,
+    scroller,
+    listeners,
+    observers,
+    frames,
+    FakeMutationObserver,
+    makeDetailsRow,
+    flushFrames: () => {
+      while (frames.length) {
+        const next = frames.shift();
+        next.cb();
+      }
+    },
+    requestFrame: (cb) => {
+      const id = Symbol("frame");
+      frames.push({ id, cb });
+      return id;
+    },
+    cancelFrame: (id) => {
+      const idx = frames.findIndex((f) => f.id === id);
+      if (idx >= 0) frames.splice(idx, 1);
+    },
+  };
+}
+
+test("autoExpandDetails defaults on, expands Show more messages, preserves Show less, and keeps bottom scroll", () => {
+  assert.equal(DEFAULT_PREFS.autoExpandDetails, true);
+  assert.equal(normalizePrefs({}).autoExpandDetails, true);
+  assert.equal(normalizePrefs({ autoExpandDetails: false }).autoExpandDetails, false);
+
+  const env = makeDetailsEnv({ scrollTop: 500, scrollHeight: 900, clientHeight: 400 });
+  const msg1 = env.makeDetailsRow("msg-1", { expanded: false });
+  const msg2 = env.makeDetailsRow("msg-2", { expanded: true }); // e.g., latestOwn already open
+  const ignored = env.makeDetailsRow("msg-3", { expanded: false, label: "Show full message" });
+  const nested = env.makeDetailsRow("msg-4", { expanded: false, nestedButton: true });
+
+  const stop = observeAutoExpandDetails(env.doc, {
+    MutationObserver: env.FakeMutationObserver,
+    schedule: (fn) => fn(),
+    requestFrame: env.requestFrame,
+    cancelFrame: env.cancelFrame,
+  });
+
+  // Initial scan expands collapsed Show more messages and leaves already-open / unrelated buttons alone.
+  assert.equal(msg1.state.expanded, true);
+  assert.equal(msg1.state.clicks, 1);
+  assert.equal(msg2.state.expanded, true);
+  assert.equal(msg2.state.clicks, 0);
+  assert.equal(ignored.state.expanded, false);
+  assert.equal(nested.state.expanded, false);
+
+  // Because scroller was near bottom (900 - 400 - 500 = 0 < 80), flushing the frame keeps it pinned to bottom.
+  env.flushFrames();
+  assert.equal(env.scroller.scrollTop, env.scroller.scrollHeight - env.scroller.clientHeight);
+
+  // User manually clicks Show less on an auto-expanded message; observer must NOT re-expand it.
+  msg1.button.click();
+  assert.equal(msg1.state.expanded, false);
+  env.observers[0].trigger([{ type: "attributes", attributeName: "aria-expanded", target: msg1.button }]);
+  assert.equal(msg1.state.expanded, false);
+
+  // User manually clicks Show less on a message that started open (latestOwn); observer respects it too.
+  msg2.button.click();
+  assert.equal(msg2.state.expanded, false);
+  env.observers[0].trigger([{ type: "attributes", attributeName: "aria-expanded", target: msg2.button }]);
+  assert.equal(msg2.state.expanded, false);
+
+  // Newly mounted collapsed message expands automatically via MutationObserver.
+  const msg5 = env.makeDetailsRow("msg-5", { expanded: false });
+  env.observers[0].trigger([{ type: "childList", target: env.doc.body, addedNodes: [msg5] }]);
+  assert.equal(msg5.state.expanded, true);
+  assert.equal(msg5.state.clicks, 1);
+  // Previously user-collapsed messages stay collapsed when a new message arrives.
+  assert.equal(msg1.state.expanded, false);
+  assert.equal(msg2.state.expanded, false);
+
+  // When scrolled up reading history, auto-expanding does NOT yank the reader to the bottom.
+  env.scroller.scrollTop = 100;
+  const msg6 = env.makeDetailsRow("msg-6", { expanded: false });
+  env.observers[0].trigger([{ type: "attributes", attributeName: "data-clipped", target: msg6.preview }]);
+  assert.equal(msg6.state.expanded, true);
+  env.flushFrames();
+  assert.equal(env.scroller.scrollTop, 100);
+
+  // Teardown disconnects observer and removes listener.
+  stop();
+  assert.equal(env.observers[0].disconnected, true);
+  assert.equal(env.listeners.length, 0);
 });

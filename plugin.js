@@ -558,6 +558,7 @@ ${S} [data-highlight-surface]:not([data-thread-open]) {
   // bottom-left; floating-sidebar Buzz (1.0.13+) moves CommunityPicker and
   // ProfileButton into .shell-actions-fixed, so dock that compact strip beside
   // the macOS traffic lights above the sidebar cards and preserve sidebar edge gaps.
+  // Buzz and plugin update buttons move to the bottom-left corner below the sidebar cards.
   if (prefs.hideTopBar) {
     parts.push(`
 ${S} .shell-header {
@@ -672,6 +673,21 @@ ${S} .shell-background:not(:has(.shell-side-dock)) .shell-workspace [data-sideba
 }
 ${S} .shell-background:not(:has(.shell-side-dock)):has(#shell-navigation:not([data-sidebar-open])) #main-content {
   padding-block-start: 44px;
+}
+${S} .shell-background:not(:has(.shell-side-dock)) .shell-actions-fixed > :is(.buzz-button[data-variant="prominent"], .buzz-split-button) {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  z-index: 45;
+}
+${S} .shell-background:not(:has(.shell-side-dock)):has(.shell-actions-fixed > :is(.buzz-button[data-variant="prominent"], .buzz-split-button)) #shell-navigation > .shell-navigation-content > :is(.shell-sidebar, .shell-sidebar-default) {
+  padding-block-end: 52px;
+}
+${S} .shell-background:not(:has(.shell-side-dock)) .shell-actions-fixed > .buzz-button[data-variant="prominent"] ~ .buzz-split-button {
+  bottom: 52px;
+}
+${S} .shell-background:not(:has(.shell-side-dock)):has(.shell-actions-fixed > .buzz-button[data-variant="prominent"] ~ .buzz-split-button) #shell-navigation > .shell-navigation-content > :is(.shell-sidebar, .shell-sidebar-default) {
+  padding-block-end: 92px;
 }
 @media (max-width: 650px) {
   ${S} .shell-background:not(:has(.shell-side-dock)) #main-content {

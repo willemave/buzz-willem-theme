@@ -558,7 +558,8 @@ ${S} [data-highlight-surface]:not([data-thread-open]) {
   // bottom-left; floating-sidebar Buzz (1.0.13+) moves CommunityPicker and
   // ProfileButton into .shell-actions-fixed, so dock that compact strip beside
   // the macOS traffic lights above the sidebar cards and preserve sidebar edge gaps.
-  // Buzz and plugin update buttons move to the bottom-left corner below the sidebar cards.
+  // Buzz and plugin update buttons move to the bottom-left corner below the sidebar cards
+  // when the desktop sidebar is open, staying in the top strip when the sidebar is closed.
   if (prefs.hideTopBar) {
     parts.push(`
 ${S} .shell-header {
@@ -644,7 +645,7 @@ ${S} .shell-background:not(:has(.shell-side-dock)) .shell-header:not([data-integ
   position: fixed;
   top: 0;
   left: 0;
-  height: 40px;
+  min-height: 40px;
   padding: 0 12px 0 8px;
   justify-content: flex-start;
   pointer-events: auto;
@@ -657,7 +658,7 @@ ${S} .shell-background:not(:has(.shell-side-dock)) .shell-header[data-integrated
   position: fixed;
   top: 0;
   right: 0;
-  height: 40px;
+  min-height: 40px;
   padding: 0 8px;
   pointer-events: auto;
   z-index: 41;
@@ -674,20 +675,25 @@ ${S} .shell-background:not(:has(.shell-side-dock)) .shell-workspace [data-sideba
 ${S} .shell-background:not(:has(.shell-side-dock)):has(#shell-navigation:not([data-sidebar-open])) #main-content {
   padding-block-start: 44px;
 }
-${S} .shell-background:not(:has(.shell-side-dock)) .shell-actions-fixed > :is(.buzz-button[data-variant="prominent"], .buzz-split-button) {
-  position: fixed;
-  left: 12px;
-  bottom: 12px;
-  z-index: 45;
-}
-${S} .shell-background:not(:has(.shell-side-dock)):has(.shell-actions-fixed > :is(.buzz-button[data-variant="prominent"], .buzz-split-button)) #shell-navigation > .shell-navigation-content > :is(.shell-sidebar, .shell-sidebar-default) {
-  padding-block-end: 52px;
-}
-${S} .shell-background:not(:has(.shell-side-dock)) .shell-actions-fixed > .buzz-button[data-variant="prominent"] ~ .buzz-split-button {
-  bottom: 52px;
-}
-${S} .shell-background:not(:has(.shell-side-dock)):has(.shell-actions-fixed > .buzz-button[data-variant="prominent"] ~ .buzz-split-button) #shell-navigation > .shell-navigation-content > :is(.shell-sidebar, .shell-sidebar-default) {
-  padding-block-end: 92px;
+@media (min-width: 651px) {
+  ${S} .shell-background:not(:has(.shell-side-dock)):has(#shell-navigation[data-sidebar-open]) {
+    --sc-update-slot: calc(max(var(--size-control-sm, 2rem), calc(1.45 * var(--type-size-14, 0.875rem) + 2 * var(--space-1, 0.25rem))) + var(--space-2, 0.5rem));
+  }
+  ${S} .shell-background:not(:has(.shell-side-dock)):has(#shell-navigation[data-sidebar-open]) .shell-actions-fixed > :is(.buzz-button[data-variant="prominent"], .buzz-split-button) {
+    position: fixed;
+    left: var(--space-3, 0.75rem);
+    bottom: var(--space-3, 0.75rem);
+    z-index: 45;
+  }
+  ${S} .shell-background:not(:has(.shell-side-dock)):has(#shell-navigation[data-sidebar-open]):has(.shell-actions-fixed > :is(.buzz-button[data-variant="prominent"], .buzz-split-button)) #shell-navigation > .shell-navigation-content > :is(.shell-sidebar, .shell-sidebar-default) {
+    padding-block-end: calc(var(--space-3, 0.75rem) + var(--sc-update-slot));
+  }
+  ${S} .shell-background:not(:has(.shell-side-dock)):has(#shell-navigation[data-sidebar-open]) .shell-actions-fixed > .buzz-button[data-variant="prominent"] ~ .buzz-split-button {
+    bottom: calc(var(--space-3, 0.75rem) + var(--sc-update-slot));
+  }
+  ${S} .shell-background:not(:has(.shell-side-dock)):has(#shell-navigation[data-sidebar-open]):has(.shell-actions-fixed > .buzz-button[data-variant="prominent"] ~ .buzz-split-button) #shell-navigation > .shell-navigation-content > :is(.shell-sidebar, .shell-sidebar-default) {
+    padding-block-end: calc(var(--space-3, 0.75rem) + 2 * var(--sc-update-slot));
+  }
 }
 @media (max-width: 650px) {
   ${S} .shell-background:not(:has(.shell-side-dock)) #main-content {
@@ -1261,7 +1267,7 @@ export function observeComposerSendKeys(doc, options = {}) {
     } catch {}
   };
 
-  const applyFollowUp = (behavior, deferMs = 0) => {
+  const applyFollowUp = (behavior, deferMs = null) => {
     if (!storage?.getItem || !storage?.setItem) return restoreFollowUp;
     restoreFollowUp();
     let previous = null;
@@ -1273,7 +1279,7 @@ export function observeComposerSendKeys(doc, options = {}) {
     }
     const record = { previous, timer: null };
     activeOverride = record;
-    if (deferMs > 0) {
+    if (deferMs !== null) {
       record.timer = setTimeout(() => {
         if (activeOverride === record) restoreFollowUp();
       }, deferMs);
@@ -1286,7 +1292,7 @@ export function observeComposerSendKeys(doc, options = {}) {
   const submitWithFollowUp = (form, editor, behavior) => {
     // Pending mention chips resolve asynchronously before Buzz reads followUpBehaviorPreference().
     const hasPendingMention = Boolean(editor.querySelector?.('[data-loading="true"]'));
-    const release = applyFollowUp(behavior, hasPendingMention ? PENDING_MENTION_RESTORE_MS : 0);
+    const release = applyFollowUp(behavior, hasPendingMention ? PENDING_MENTION_RESTORE_MS : null);
     try {
       submitComposerForm(form);
     } catch (err) {
@@ -1351,8 +1357,8 @@ export function observeComposerSendKeys(doc, options = {}) {
 
     if (currentFollowUp === "queue") {
       const hasPendingMention = Boolean(editor.querySelector?.('[data-loading="true"]'));
-      const release = applyFollowUp("immediate", hasPendingMention ? PENDING_MENTION_RESTORE_MS : 0);
-      if (!hasPendingMention) queueMicrotask(release);
+      // Native key events can run microtasks between capture and the composer listener.
+      applyFollowUp("immediate", hasPendingMention ? PENDING_MENTION_RESTORE_MS : 0);
     }
   };
 

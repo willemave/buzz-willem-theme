@@ -77,7 +77,7 @@ test("matchesCodeLanguage uses explicit allowlist and leaves diagrams untouched"
 test("buildThemeCss respects master switch, scoped modes, own-bubbles, and toggles", () => {
   assert.equal(buildThemeCss({ ...DEFAULT_PREFS, enabled: false }), "");
 
-  const full = buildThemeCss(DEFAULT_PREFS);
+  const full = buildThemeCss({ ...DEFAULT_PREFS, hideTopBar: true });
   assert.match(full, /\[data-highlight-surface\]:not\(\[data-thread-open\]\):hover::before/);
   assert.match(full, /\[data-actions-revealed\]:not\(\[data-thread-open\]\)::before/);
   assert.match(full, /\[data-agent-response-preview\]:not\(\[data-thread-open\]\):hover::before/);
@@ -108,8 +108,15 @@ test("buildThemeCss respects master switch, scoped modes, own-bubbles, and toggl
   assert.match(full, /\.shell-background:not\(:has\(\.shell-side-dock\)\) #shell-navigation > \.shell-navigation-content > :is\(\.shell-sidebar, \.shell-sidebar-default\)\s*\{\s*padding-block-start:\s*44px;\s*padding-inline-start:\s*var\(--space-panel-gap\);\s*padding-block-end:\s*var\(--space-panel-gap\);/);
   assert.match(full, /\.shell-background:not\(:has\(\.shell-side-dock\)\) \.shell-workspace \[data-sidebar-cards\]\s*\{\s*--sidebar-scroll-overhang:\s*0px;\s*margin-block-start:\s*0;/);
   assert.match(full, /\.shell-background:not\(:has\(\.shell-side-dock\)\):has\(#shell-navigation:not\(\[data-sidebar-open\]\)\) #main-content\s*\{\s*padding-block-start:\s*44px;/);
+  // Bottom-left update controls must stay scoped to desktop open sidebar and scale with host tokens.
+  assert.match(full, /@media \(min-width: 651px\)\s*\{[\s\S]*:has\(#shell-navigation\[data-sidebar-open\]\) \.shell-actions-fixed > :is\(\.buzz-button\[data-variant="prominent"\], \.buzz-split-button\)/);
+  assert.match(full, /--sc-update-slot:\s*calc\(max\(var\(--size-control-sm, 2rem\)/);
+  assert.doesNotMatch(full, /\.shell-background:not\(:has\(\.shell-side-dock\)\) \.shell-actions-fixed > :is\(\.buzz-button\[data-variant="prominent"\], \.buzz-split-button\)/);
   assert.match(full, /--surface-sheet-card: var\(--surface-inset\);/);
   assert.match(full, /--surface-sheet-card: var\(--surface-composer\);/);
+  assert.equal(normalizePrefs({}).hideTopBar, true);
+  assert.equal(normalizePrefs({ hideTopBar: false }).hideTopBar, false);
+  assert.equal(normalizePrefs({ hideTopBar: true }).hideTopBar, true);
   const topBarShown = buildThemeCss({ ...DEFAULT_PREFS, hideTopBar: false });
   assert.doesNotMatch(topBarShown, /\.shell-header\s*\{/);
 
@@ -201,22 +208,22 @@ test("ThemeStore persists safely and guards prototype keys", () => {
   assert.deepEqual(store.snapshot(), DEFAULT_PREFS);
   unsub();
 
-  const current = new Map([["buzz-willem-theme.v1", JSON.stringify({ inlineCodeTint: "teal", palette: "claude" })]]);
-  const currentStorage = { getItem: (k) => current.get(k) ?? null, setItem: (k, v) => current.set(k, v) };
-  assert.equal(new ThemeStore(currentStorage).snapshot().inlineCodeTint, "teal");
-  assert.equal(new ThemeStore(currentStorage).snapshot().palette, "claude");
+  const currentTheme = new Map([["buzz-willem-theme.v1", JSON.stringify({ inlineCodeTint: "teal", palette: "claude" })]]);
+  const currentThemeStorage = { getItem: (k) => currentTheme.get(k) ?? null, setItem: (k, v) => currentTheme.set(k, v) };
+  assert.equal(new ThemeStore(currentThemeStorage).snapshot().inlineCodeTint, "teal");
+  assert.equal(new ThemeStore(currentThemeStorage).snapshot().palette, "claude");
 
   const legacySlackCodex = new Map([["buzz-slack-codex-theme.v1", JSON.stringify({ inlineCodeTint: "purple" })]]);
   const legacySlackCodexStorage = { getItem: (k) => legacySlackCodex.get(k) ?? null, setItem: (k, v) => legacySlackCodex.set(k, v) };
   assert.equal(new ThemeStore(legacySlackCodexStorage).snapshot().inlineCodeTint, "purple");
 
-  // The current key takes precedence over legacy keys.
-  const currentAndLegacy = new Map([
+  // Newer plugin IDs take precedence over older legacy keys.
+  const bothKeys = new Map([
     ["buzz-slack-codex-theme.v1", JSON.stringify({ inlineCodeTint: "purple" })],
     ["buzz-willem-theme.v1", JSON.stringify({ inlineCodeTint: "clay" })],
   ]);
-  const currentAndLegacyStorage = { getItem: (k) => currentAndLegacy.get(k) ?? null, setItem: (k, v) => currentAndLegacy.set(k, v) };
-  assert.equal(new ThemeStore(currentAndLegacyStorage).snapshot().inlineCodeTint, "clay");
+  const bothKeysStorage = { getItem: (k) => bothKeys.get(k) ?? null, setItem: (k, v) => bothKeys.set(k, v) };
+  assert.equal(new ThemeStore(bothKeysStorage).snapshot().inlineCodeTint, "clay");
   assert.deepEqual(LEGACY_STORAGE_KEYS, ["buzz-slack-codex-theme.v1"]);
   assert.equal(LEGACY_STORAGE_KEY, "buzz-slack-codex-theme.v1");
 
@@ -508,11 +515,20 @@ test("observeComposerSendKeys: Cmd+Enter queues, Shift+Enter inserts newline, En
   // When Buzz itself is configured to "queue", plain Enter still overrides to "immediate" for that turn and restores "queue".
   const queuedDefault = makeComposerEnv({ initialStorage: { "buzz-follow-up-behavior.v1": "queue" } });
   const stopQueued = observeComposerSendKeys(queuedDefault.doc, { storage: queuedDefault.storage, platform: "MacIntel" });
-  queuedDefault.press({});
+  const nativeEnter = queuedDefault.press({});
+  assert.equal(nativeEnter.prevented, false);
+  assert.equal(nativeEnter.stopped, false);
   assert.equal(queuedDefault.storage.getItem("buzz-follow-up-behavior.v1"), "immediate");
   await Promise.resolve();
+  assert.equal(queuedDefault.storage.getItem("buzz-follow-up-behavior.v1"), "immediate");
+  await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(queuedDefault.storage.getItem("buzz-follow-up-behavior.v1"), "queue");
+  queuedDefault.press({});
   stopQueued();
+  assert.equal(queuedDefault.storage.getItem("buzz-follow-up-behavior.v1"), "queue");
+  queuedDefault.storage.setItem("buzz-follow-up-behavior.v1", "immediate");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(queuedDefault.storage.getItem("buzz-follow-up-behavior.v1"), "immediate");
 
   // When Buzz's send-with-mod-enter is on, plain Enter sends immediately (except in lists) and Cmd+Enter queues.
   const modPref = makeComposerEnv({ initialStorage: { "buzz-send-with-mod-enter.v1": "on" } });
